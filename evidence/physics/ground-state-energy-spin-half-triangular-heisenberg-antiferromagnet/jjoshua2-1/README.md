@@ -1,10 +1,11 @@
 # Certified enclosure for the spin-1/2 triangular Heisenberg antiferromagnet
 
-`run.py` proves **-0.5788 <= e_0 <= -0.5455**. The upper end is the contribution. It is below the best value among the
-submissions we could read on 24 December 2026 (-0.5448948, #334943). The lower end is our own but weaker than the best one
-waiting (-0.5713995, same pull request).
+`run.py` proves **-0.5687 <= e_0 <= -0.5455**. Both ends improve on the best values we could read among the submissions here on
+24 December 2026 (-0.5713995 and -0.5448948, both in #334943).
 
-NumPy only. With Python 3.12 and numpy 2.2.6 it took 4.2 minutes on one core of a 2.1 GHz Xeon, with a peak of 1.32 GB of memory.
+NumPy only. With Python 3.12 and numpy 2.2.6 it took 7.9 minutes on one core of a 2.1 GHz Xeon that was also busy with other work, with
+a peak of 1.4 GB of memory. The search for the strip state looks at the clock: a slower machine gets fewer sweeps, which costs about 0.00005 in the
+upper end per sweep left out.
 
 ## Upper end
 
@@ -54,16 +55,51 @@ By the variational principle the energy per site of this state on large tori, wi
 
 ## Lower end
 
-C is an 18-site cluster (a triangle of side 6 without its corners). H_C is a sum of S_i.S_j over pairs of C and of
-(S_i.S_j)(S_k.S_l) over disjoint pairs, with integer weights over 10^6. For each pattern of spins, counted up to translations and
-the 12 lattice rotations and reflections, the weights add up to 3 for neighbours (3 bonds a site) and to 0 otherwise. `covers` checks this in integers.
-Averaging H_C over all its images therefore gives the Hamiltonian per site, and e_0 >= lambda_min(H_C).
+**The condition.** Take a ground state of a large periodic lattice and average it over all translations, rotations and
+reflections. The result still has the ground-state energy, and its reduced density matrix rho_R on a set R of sites depends only
+on the shape of R. Let C be the 16 sites in `SITES`: one site, its 6 first and 6 second neighbours and 3 of its third neighbours.
+Let c = (1,1), a site at the rim, and B the other 15. No site of B is the image of a site of B under the half turn about c.
+Weak monotonicity of the entropy (Lieb and Ruskai 1973), S(Bc) + S(B'c) >= S(B) + S(B') with B' that image, then gives
 
-`certify` bounds lambda_min. The S^z = 0 sector (48620 states) contains every total spin. A mirror and the spin flip split
-it into four blocks, whose dimensions are checked to add up. After scaling by the orbit sizes, each block minus the bound is
-an integer matrix M, stored exactly. If floating-point Cholesky of M - 1 completes, M is positive semidefinite, because the a-priori bound
-of Rump (BIT 46, 2006, 433) on the rounding, gamma/(1-gamma) x trace, is below 1. The routine uses only sums of products, one square root and
-one division per entry.
+    S(rho_C) - S(rho_B) >= 0 .
+
+This condition is not ours. Poulin and Hastings (PRL 106, 080403, 2011) used such conditional entropies for lower bounds, and Fawzi,
+Fawzi and Scalet (J. Math. Phys. 65, 032201, 2024, section 4) state it for infinite lattices. Poulin and Hastings note that their numbers
+carry numerical error. The certificate below holds for any numbers, converged or not.
+
+**The operator.** K consists of the neighbour pairs of C, with weights adding up to 3, plus X_j on R_j minus X_j on h_j(R_j)
+for four overlaps of C with its images under lattice symmetries h_j (13, 12, 11 and 10 sites), all averaged over the six symmetries of C. Whatever
+the matrices X_j are, tr(K rho_C) = e_0.
+
+**The certificate.** For every T > 0, every choice of the X_j and every symmetric matrix L on B,
+
+    e_0 >= -T ln lambda_max(Y),   M = tr_c exp(-K/T + <L>),   Y_ij = M_ij (l_i - l_j) / (exp l_i - exp l_j)
+
+in the eigenbasis of L, with eigenvalues l_i. Here <L> is the average of L over the symmetries of C. Proof: L - <L> averages to zero, so K may be replaced by
+K + T (L - <L>), which leaves -K/T + <L> in place of -K/T + L. Then
+
+    e_0 = tr K rho_C >= tr K rho_C - T S(rho_C) + T S(rho_B) >= -T ln g(rho_B),   g(s) = tr exp(-K/T + ln s)
+
+by the condition and the Gibbs variational principle. g is concave (Lieb 1973) and homogeneous of degree one, so g(rho_B) is at
+most its linear approximation at exp(L), which is tr(Y rho_B) <= lambda_max(Y).
+
+**What is stored.** T, the X_j, and a rough start for <L>, as integers (`DATA_X`, `DATA_L`). They come from a longer optimisation
+and are not trusted. `shield` improves L by the fixed-point iteration L <- ln tr_c exp(-K/T + <L>); it is not trusted either. `certify` evaluates the bound.
+
+**Rounding.** Operators are kept in an orthonormal basis of spin-coupling paths, adapted to the symmetries of C; its dimensions are checked against the
+characters.
+
+* *Before the exponential.* Errors in K, in the basis, in the lifts of X_j and L and in the eigendecomposition of the exponent change the exponent by at
+  most delta in norm. As tr exp is monotone, that costs a factor exp(delta), here 7e-8.
+* *After it.* The error of M is at most eps in norm (2e-10). The map from M to Y is positive and takes the identity to exp(-L), so adding eps exp(-l_i) to the
+  diagonal of Y covers it.
+* *Computed eigenvectors* V are never assumed orthogonal: |V^T V - 1| is measured, and V is replaced by the nearest orthogonal matrix.
+* *Largest eigenvalue.* `largest` proves t >= lambda_max(Y) by a floating-point Cholesky decomposition of t - Y that runs to completion, with Rump's a-priori
+  bound (BIT 46, 2006, 433).
+
+**Checks with other code.** On 10 sites with random X_j and L, a separate program without spin-coupling paths (plain 1024 x 1024 matrices) gives the same bounds to 4e-8. For product
+states with random periodic patterns of spins, K averaged over all lattice symmetries gives the exact energy per site to 1e-16. This tests the site maps and the stored
+numbers as `run.py` uses them. The code is at https://github.com/jjoshua2/open-problems/pull/30.
 
 ## Assumptions
 
