@@ -1,10 +1,9 @@
-# Certified interval for 8x8 Hubbard torus, U=8, 28+28 particles.
-# Lower relaxation: adapted from detochenko, public LeftToSolve PR #346726,
-# pinned commit 233385b42ab8b2674d3e3724f8315071903efe11,
-# Apache-2.0. See README for full license/NOTICE and changes.
-# Original extension: add all 12 distinct ordered nearest-neighbor (a,b)
-# three-body operators in both moment families; exact integer/radical dual certification.
-# Upper is our independent earlier correlated bilinear Slater certificate.
+# Certified interval for 8x8 Hubbard U=8, 28+28, periodic.
+# Lower based on detochenko, LeftToSolve PR #346726, source blob
+# ca1b7e106f633520c9e577363dd4fabe32c18a07, Apache-2.0.
+# Our original extension: 12 ordered nearest pairs + 16 D4-closed ordered
+# nearest/diagonal L-shaped pairs, exact independent dual enclosure.
+# Prior independent correlated bilinear Slater upper unchanged.
 """Hubbard trial determinant, with exact projector mean energy."""
 import json
 from fractions import Fraction
@@ -130,8 +129,6 @@ import numpy as np
 EPS=2.0**-53
 G1=128*EPS
 G2=4096*EPS
-
-# Public source operator and dual solver definitions follow, with attribution above.
 def torus(L):
     a = np.arange(L * L)
     x, y = np.divmod(a, L)
@@ -785,13 +782,31 @@ def lower(L, U, N, extra, iterations, log=None):
 import numpy as np, math, time, json, resource
 from fractions import Fraction as F
 from pathlib import Path
-Q=1<<44;Z=1<<50;SQ=math.isqrt(Z*Z//2);GQ=1<<38;DGRAM=GQ*GQ
-assert 2*SQ*SQ<=Z*Z<2*(SQ+1)**2
-CA=np.array([1,0,0,0,-1,0,0,0],np.int64)
-CB=np.array([0,1,0,-1,0,-1,0,1],np.int64)
-SA=np.roll(CA,2);SB=np.roll(CB,2)
-# sin(x)=cos(x-pi/2), np.roll by 2.
-assert SA.tolist()==[0,0,1,0,0,0,-1,0]
+Q=1<<44;Z=1<<50;GQ=1<<38;DGRAM=GQ*GQ
+
+def phase_data(L):
+ if L==4:
+  ca=[1,0,-1,0];cb=[0]*4;sa=[0,1,0,-1];sb=[0]*4;P=1;r=0
+ elif L==6:
+  ca=[2,1,-1,-2,-1,1];cb=[0]*6;sa=[0]*6;sb=[0,1,1,0,-1,-1];P=2;r=math.isqrt(3*Z*Z);assert r*r<=3*Z*Z<(r+1)**2
+ elif L==8:
+  ca=[1,0,0,0,-1,0,0,0];cb=[0,1,0,-1,0,-1,0,1];sa=[0,0,1,0,0,0,-1,0];sb=[0,1,0,1,0,-1,0,-1];P=1;r=math.isqrt(Z*Z//2);assert 2*r*r<=Z*Z<2*(r+1)**2
+ else:raise ValueError(L)
+ return (*map(lambda x:np.array(x,dtype=np.int64),(ca,cb,sa,sb)),P,r)
+
+def operator_extra(L,variant='ext12'):
+ variant=variant.removesuffix('_ph')
+ radius=2 if L==4 else 5
+ far=[(x,y) for x in range(-2,3) for y in range(-2,3) if 2<=x*x+y*y<=radius]
+ extra=[p for d in far for p in ((d,d),((0,0),d),(d,(0,0)))]
+ nb=[(1,0),(-1,0),(0,1),(0,-1)]
+ if variant in ('ext12','ext28'):extra += [(a,b) for a,b in orig.itertools.permutations(nb,2)]
+ if variant=='ext28':
+  diag=[(x,y) for x in (-1,1) for y in (-1,1)]
+  bonds=[(a,b) for a in nb for b in diag if abs(a[0]-b[0])+abs(a[1]-b[1])==1]
+  extra += bonds+[(b,a) for a,b in bonds]
+ assert len(extra)==len(set(extra))
+ return extra
 
 def maxabs(a):return int(np.max(np.abs(a),initial=0))
 def as_int(a):
@@ -812,7 +827,7 @@ def dot_py(a,b):return sum(int(x)*int(y) for x,y in zip(np.ravel(a),np.ravel(b))
 def sum_py(a):return sum(map(int,np.ravel(a)))
 def to_obj(a):return a.astype(object)
 
-def exact_relaxation():
+def exact_relaxation(L,U,N,variant):
  # Multiply every spin-function coefficient by their common exact denominator 24.
  # Original spin_tables checked the rational G W G identity. Recover its small rational values exactly.
  tab={}
@@ -842,12 +857,10 @@ def exact_relaxation():
   assert sum(maxabs(t[1])*len(t[1]) for t in out.t)<2**53
   return out
  orig.moment=checked_moment
- far=[(x,y) for x in range(-2,3) for y in range(-2,3) if 2<=x*x+y*y<=5]
- extra=[p for d in far for p in ((d,d),((0,0),d),(d,(0,0)))]
- nb=[(1,0),(-1,0),(0,1),(0,-1)]
- extra += [(a,b) for a,b in orig.itertools.permutations(nb,2)]
- R=orig.Relaxation(8,8.,56,extra)
- assert R.mx==9195 and R.nz>=23021 and len(R.f)>=702 and R.no[0]==74 and R.no[1]==74 and R.no[2]>=20 and R.no[3]>=20
+ extra=operator_extra(L,variant)
+ R=orig.Relaxation(L,float(U),N,extra)
+ if variant.endswith('_ph'):
+  import phsym;R=phsym.extend(R)
  # Constructor's equation-of-motion integer sums are also exact (<125 rows * 4 operators * 5 terms * max spin coefficient).
  for b in R.B:as_int(b[1]);as_int(b[4])
  as_int(R.Ez[2]);as_int(R.f)
@@ -871,24 +884,25 @@ def project_psd_bound(xr,xi):
  d=math.isqrt(d2);d+=d*d<d2
  return F(d,DGRAM)
 
-def lower_eval(R,witness):
- X=quant(witness['X']);FR=[quant(witness[f'F{i}'].real) for i in range(4)];FI=[quant(witness[f'F{i}'].imag) for i in range(4)];mu=quant(witness['mu']);lat=R.lat;V=lat.V;m=lat.m;nn=lat.nn;D=V*V;wt=as_int(lat.wt)
+def lower_eval(R,witness,L,U,N,output):
+ CA,CB,SA,SB,Pden,SQ=phase_data(L)
+ X=quant(witness['X']);FR=[quant(witness[f'F{i}'].real) for i in range(4)];FI=[quant(witness[f'F{i}'].imag) for i in range(4)];mu=quant(witness['mu']);lat=R.lat;V=lat.V;m=lat.m;nn=lat.nn;D=V*V*Pden;wt=as_int(lat.wt)
  assert X.shape==(4*nn,V,V) and np.array_equal(X,np.swapaxes(X,1,2))
  assert all(a.shape==(nn,no,no) for a,no in zip(FR,R.no))
- a=lat.a;ph=(lat.x[:,None]*lat.x+lat.y[:,None]*lat.y)%8;pha=CA[ph[lat.reps]];phb=CB[ph[lat.reps]];spha=SA[ph[lat.reps]];sphb=SB[ph[lat.reps]]
+ a=lat.a;ph=(lat.x[:,None]*lat.x+lat.y[:,None]*lat.y)%L;pha=CA[ph[lat.reps]];phb=CB[ph[lat.reps]];spha=SA[ph[lat.reps]];sphb=SB[ph[lat.reps]]
  # Global momentum P,Q,G and energy coefficients, integers / D.
  P,Qm,S,T=[mul_checked(v,wt[:,None,None]) for v in X.reshape(4,nn,V,V)]
  aw=to_obj(bin_int(lat.P,P+Qm,m))+to_obj(bin_int(lat.Gd,2*S,m))-to_obj(bin_int(lat.Gx,S+T,m))
  qd=Qm[:,a,a];gd=(S+T)[:,a,a]
  an=-to_obj(bin_int(lat.d1,qd,nn))-to_obj(bin_int(lat.d2,qd,nn))+to_obj(bin_int(lat.dg,gd,nn))
- adj=np.concatenate([aw,an]);ea=np.r_[8*as_int(lat.cnt),-4*V*bin_int(lat.nidx,CA[lat.x]+CA[lat.y],nn)]
+ adj=np.concatenate([aw,an]);ea=np.r_[U*Pden*as_int(lat.cnt),-4*V*bin_int(lat.nidx,CA[lat.x]+CA[lat.y],nn)]
  eb=np.r_[np.zeros(m,np.int64),-4*V*bin_int(lat.nidx,CB[lat.x]+CB[lat.y],nn)]
  rxA=to_obj(ea)*Q-adj*D;rxB=to_obj(eb)*Q
  # Rebuild equality coefficients exactly in Q(sqrt(2)/2). Fourier exponents are integer residues mod 8.
  idx=lat.idx.ravel();K,k,kp=(v.ravel() for v in np.meshgrid(a,a,a,indexing='ij'));Kk=lat.sub[K,k];Kp=lat.sub[K,kp]
  row=0
  for j,k0 in enumerate(lat.reps):
-  xa=2*bin_int(lat.idx[lat.add[k0],k0,k0],np.ones(V,np.int64),R.mx)-bin_int(lat.idx[lat.add[k0],k0,a],np.ones(V,np.int64),R.mx);xa[m+j]=-55
+  xa=2*bin_int(lat.idx[lat.add[k0],k0,k0],np.ones(V,np.int64),R.mx)-bin_int(lat.idx[lat.add[k0],k0,a],np.ones(V,np.int64),R.mx);xa[m+j]=-(N-1)
   rxA+=to_obj(xa)*(int(mu[row])*D);row+=1
  rxA[m:]+=to_obj(2*wt)*(int(mu[row])*D);row+=1
  for c in R.codes[1][0]:
@@ -896,15 +910,17 @@ def lower_eval(R,witness):
   rxB[m:]+=to_obj(bin_int(lat.nidx,CB[ph[:,c]],nn))*(int(mu[row])*2*V);row+=1
  for c in R.codes[2][0]:
   j1,i2,j2=c//(V*V),c%(V*V)//V,c%V
-  v1=(-ph[Kk,i2]+ph[Kp,j2]+ph[kp,j1])%8;v2=(-ph[Kk,i2]+ph[Kp,j1]+ph[kp,j2])%8
+  v1=(-ph[Kk,i2]+ph[Kp,j2]+ph[kp,j1])%L;v2=(-ph[Kk,i2]+ph[Kp,j1]+ph[kp,j2])%L
   rxA[:m]+=to_obj(bin_int(idx,2*CA[v1]-CA[v2],m))*(2*int(mu[row]))
   rxB[:m]+=to_obj(bin_int(idx,2*CB[v1]-CB[v2],m))*(2*int(mu[row]));row+=1
+ if hasattr(R,'ph'):
+  for xa,rhs in R.ph:rxA+=to_obj(xa)*(int(mu[row])*D);row+=1
  assert row==R.nx
  # Constant term, scaled Q*24. R.f before link equations is unscaled; EOM is already *24.
  f=as_int(R.f);f[:R.nx]*=24
- mainA=-24*sum_py(Qm[:,a,a])-dot_py(mu,f);mainB=0
+ mainA=Pden*(-24*sum_py(Qm[:,a,a])-dot_py(mu,f));mainB=0
  r,v,c=R.Ez;c=as_int(c);c[r<R.nx]*=24
- rzA=to_obj(bin_int(v,mul_checked(mu[r],c),R.nz));rzB=np.zeros(R.nz,dtype=object)
+ rzA=Pden*to_obj(bin_int(v,mul_checked(mu[r],c),R.nz));rzB=np.zeros(R.nz,dtype=object)
  for (nt,c0,r,v,co,rows),(i,j),q,fr,fi in zip(R.B,R.tr,R.mult,FR,FI):
   mlt=wt[:,None]*as_int(q)[None,:];yr=mul_checked(fr[:,i,j],mlt);yi=mul_checked(fi[:,i,j],mlt)
   for component,pa,ps in [(0,pha,spha),(1,phb,sphb)]:
@@ -914,7 +930,7 @@ def lower_eval(R,witness):
    if component==0:mainA-=const;rzA-=adj
    else:mainB-=const;rzB-=adj
  # Bound exact residual in radical field by enclosing t=sqrt(1/2) in [SQ/Z,(SQ+1)/Z].
- denomX=Q*D*Z;denomZ=Q*24*Z
+ denomX=Q*D*Z;denomZ=Q*24*Pden*Z
  rx=[int(x)*Z+int(y)*SQ for x,y in zip(rxA,rxB)];resX=F(sum(abs(x)+abs(int(y)) for x,y in zip(rx,rxB)),denomX)
  rz=[int(x)*Z+int(y)*SQ for x,y in zip(rzA,rzB)];bz=np.concatenate([np.full(len(R.codes[n][0]),2**n) for n in (1,2,3)]).astype(np.int64)
  # Any exact multiple of Pauli relation is legal. Weighted median minimizes L1 residual on each class.
@@ -934,7 +950,7 @@ def lower_eval(R,witness):
  # PSD losses by exact Frobenius residual bounds; trace bounds from spin-normalized P/Q/G and local operator norms.
  loss=F(0)
  for k,x in enumerate(X):
-  delta=project_psd_bound(x,np.zeros_like(x));loss+=int(wt[k%nn])*[28,36,56,28][k//nn]*delta
+  delta=project_psd_bound(x,np.zeros_like(x));loss+=int(wt[k%nn])*[N//2,V-N//2,N,N//2][k//nn]*delta
  for fr,fi,o in zip(FR,FI,[R.norms[0],R.norms[0],R.norms[1],R.norms[1]]):
   delta=max(project_psd_bound(x,y) for x,y in zip(fr,fi));loss+=V*int(o)*delta
  lo=main-resX-resZ-loss
@@ -942,34 +958,26 @@ def lower_eval(R,witness):
  return lo
 
 
-# Independent certificate uses its module namespace as orig, retaining attributed helpers.
 orig=sys.modules[__name__]
 
 def improved_lower():
-    far=[(x,y) for x in range(-2,3) for y in range(-2,3) if 2<=x*x+y*y<=5]
-    extra=[p for d in far for p in ((d,d),((0,0),d),(d,(0,0)))]
-    nb=[(1,0),(-1,0),(0,1),(0,-1)]
-    extra += [(a,b) for a,b in itertools.permutations(nb,2)]
-    model=Relaxation(8,8.0,56,extra)
-    assert model.no==[74,74,32,32] and model.nz==43104 and len(model.f)==942
+    model=Relaxation(8,8.0,56,operator_extra(8,'ext28'))
+    assert model.no==[90,90,36,36] and model.nz==50889 and len(model.f)==993
     solver=Solver(model)
     best=-1e10;witness=None
     for X,Fm,mu in solver.certificate(*solver.run(2500,0.03)):
-        # This float calculation merely selects a candidate. It is not the bound used.
         val=certified_lower(model,X,Fm,mu)
         if val>best:
             best=val;witness=dict(X=X,mu=mu,**{f'F{i}':f for i,f in enumerate(Fm)})
     assert witness is not None
     del model,solver,X,Fm,mu
     import gc;gc.collect()
-    exact_model=exact_relaxation()
-    lo=lower_eval(exact_model,witness)
-    scale=10**6
-    return Fraction((lo*scale).__floor__(),scale)
+    exact_model=exact_relaxation(8,8,56,'ext28')
+    lo=lower_eval(exact_model,witness,8,8,56,None)
+    return Fraction((lo*10**6).__floor__(),10**6)
 
 if __name__=='__main__':
-    # Evaluate upper before building the larger relaxation, keeping peak memory bounded.
     hi=upper_bound()
     lo=improved_lower()
-    assert lo>=Fraction(-33891,40000), str(lo)
+    assert lo>=Fraction(-844179,1000000), str(lo)
     print(json.dumps({"interval":[str(lo),str(hi)]}))

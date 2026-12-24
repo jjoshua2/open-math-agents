@@ -1,3 +1,27 @@
+# Improved certified interval for finite 8×8 Hubbard
+
+**−844179/1000000 ≤ E0/64 ≤ −160913/250000** (−0.844179 to −0.643652/site). This supersedes our earlier ext12 lower certificate. The upper endpoint is unchanged. The fresh standalone NumPy-only reproduction returned the exact interval in `claim.json` with exit code 0 and no stderr. Independent saved-witness replay reproduced the exact raw lower fraction, using 91.5 seconds and 736592 KiB peak RSS. The stronger provisional upper from another contributor is acknowledged; we do not claim an improved upper or a full solution.
+
+# Extended local three-body / PQG lower certificate (ext28)
+
+Finite target: 8×8 periodic square, nearest-neighbor Hubbard t=1, U=8, N_up=N_down=28, raw unshifted Hamiltonian. QMBL ID Hubbard/square_64_P_28_8 (source blob d89ea4d6063f459e5d64b66eaa7623a83a7a942a). LeftToSolve #348697. Exact raw lower -401296348771606923857518196863/475368975085586025561263702016 = −0.8441786692102845/site. Outward conservative floor −844179/1000000. This is +0.003096/site over our previous ext12 −0.847275 and +0.004186 over reproduced detochenko pending result −0.848365; unchanged own upper −160913/250000. Not a proof of ground-state value nor a new variational upper record.
+
+Attribution: PQG/moment framework and original solver from detochenko, public LeftToSolve #346726, head 233385b42ab8b2674d3e3724f8315071903efe11, blob ca1b7e106f633520c9e577363dd4fabe32c18a07, Apache-2.0 (LICENSE and NOTICE included). Original source independently audited and frozen at jjoshua2/open-problems commit 89ad69fad3462bfe15ac692e0f2b94c0c22416e0, research/certified-hubbard-external-346726. Prior original extension source and proof at 41e62e7489b1cd65b8c092f6e837fc9681e08742, research/certified-hubbard-pqg-extension. Full credit to detochenko for baseline method.
+
+New operators: retain 12 ordered distinct nearest-neighbor pairs from ext12; add 16 ordered pairs (a,b), a nearest vector and diagonal vector that share a coordinate and Manhattan distance 1, plus reverse ordering. Closed under square D4. Every additional operator (spin-1/2 sum or spin-3/2 component) yields true PSD O†O and OO† Fourier Gram matrices. Blocks 90/90/36/36, 50889 local variables, 993 equalities. Prior ext12 74/74/32/32, 43104 variables, 942 equalities.
+
+Numerical ADMM only proposes witness: first 500 steps poorly converged, full 2500 steps takes ~376 s CPU, peak ~793 MiB. Candidate float −0.84417820078; exact verifier subtracts integer/radical residual, PSD projection losses, and outward rounding. Rebuilds exact coefficients after explicit denominator 24 spin tables; verifies rational generalized-inverse identity, integer accumulation guards, complex phases in exact field with √(1/2) interval from integer squares. Quantized dual at 2^44; CAR operator norms and Gram projection residual provide safe PSD correction. See exact_finite.py and original extension proof notes for algebra.
+
+Saved witness fast check, with attributed original run.py in sibling lts_hubbard_comp346726/:
+    OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python exact_finite.py 8 8 28 ext28 L8_U8_nf28_ext28.npz replay.json
+    cmp replay.json L8_U8_nf28_ext28.exact.json
+The original solver can regenerate with finite_solve.py 8 8 28 ext28 2500 PREFIX. The standalone run.py embeds attributed definitions, reruns same 2500-step schedule, checks dyadic witness, outputs one interval JSON. NumPy only; no SciPy or external assets. Use OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1; allow ~8 minutes CPU.
+
+
+# Historical ext12 proof background and unchanged upper proof (superseded lower endpoint)
+
+The following original proof exposition covers the prior ext12 result and the independently certified upper. Numbers referring to the old lower witness are historical; the current ext28 proof and claim are above. The mathematical integer/radical correction and upper certificate remain applicable. The original Apache-2.0 license and attribution are retained below.
+
 # Certified interval for finite 8×8 Hubbard, lower endpoint improved
 
 **−33891/40000 ≤ E0/64 ≤ −160913/250000**. This submission advances the strongest pending lower endpoint by 0.001090/site; the upper is our previous independent result, unchanged. The lower method is an original additional-operator extension of detochenko #346726, with attribution and license below, and independently checked with integer/radical arithmetic. Not a complete solution.
