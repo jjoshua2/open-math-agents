@@ -1,43 +1,59 @@
-# Improved two-sided certified interval for 8×8 Hubbard
+# Certified interval for finite 8×8 Hubbard, lower endpoint improved
 
-**−2300621/2400000 ≤ E0/64 ≤ −160913/250000**, i.e. [−0.9585920833333333,−0.643652]. Width 0.3149400833333333, smaller than our prior −0.9669329167 lower with identical upper by 0.0083408333/site. The target width 0.001 remains open. Both standalone proofs embedded below use Python and NumPy only, no files or network.
+**−33891/40000 ≤ E0/64 ≤ −160913/250000**. This submission advances the strongest pending lower endpoint by 0.001090/site; the upper is our previous independent result, unchanged. The lower method is an original additional-operator extension of detochenko #346726, with attribution and license below, and independently checked with integer/radical arithmetic. Not a complete solution.
 
-## Lower bound: gauge-enriched 3×3 open-cluster certificate
+This single-file evidence regenerates a candidate dual, independently certifies its lower endpoint, evaluates our earlier original upper, and emits exact rational JSON. NumPy and Python standard library only; no filesystem writes, no data file, no network. The optimization only chooses a candidate; convergence is not a logical premise of either endpoint.
 
-Use 64 translates of an open 3×3 square. Define K=Σ_b w_b T_b+Σ_i U_i n_i↑n_i↓−Σ_i μ_i(n_i↑+n_i↓)+G, where T_b=−Σσ(c†_iσc_jσ+h.c.) and G comprises zero-sum pair operator gauges below. Fixed rational numerators (q=100000):
-- w center-to-edge=172406 (4 bonds), perimeter=63797 (8 bonds).
-- U corner=248041, edge=568986, center=1531892.
-- μ corner=−10623, edge=176267, center=405418.
-- c=−1509650/q.
+# Original extension of detochenko's finite Hubbard PQG + local three-body dual
 
-Additional pair gauges use three D4-symmetric classes with signed coefficients g: (0,1) displacement class +2 center-to-edge, −1 perimeter; (1,1) +1 center-to-corner, −1 edge-to-edge diagonal; (0,2) −2 opposite-edge centers, +1 length-2 corner-to-corner. For each class multiply g by the following operator coefficients (units 1/q):
+**Result: E0/64 ≥ −33891/40000 = −0.847275** for the 8×8 periodic nearest-neighbor Hubbard torus at t=1, U=8, 28↑+28↓. Exact independent raw lower fraction is `−25777146343673791206287054338285/30423614405477505635920876929024` (approximately −0.8472742916118751). This improves the strongest reproduced pending external lower `−169673/200000 = −0.848365` by **+0.001090/site**. The separate upper from our prior v3/v4 is unchanged (−0.643652). The strongest independent pending *upper* belongs to another author (PR #349888, reported −0.68782610); no upper improvement claimed here. The problem is not solved to target 0.001 width. No external submission made in this working directory.
 
-|Operator / class| (0,1) | (1,1) | (0,2) |
-|---|---:|---:|---:|
-| n_i n_j | 6865 | -4979 | -25284 |
-| 4 S_i·S_j | 2350 | -5100 | -2758 |
-| hopping | 0 | 5105 | -1553 |
-| pair transfer | 25750 | 35913 | 11076 |
+## Attribution and precise original change
 
-Each `4 S_i·S_j` spin-exchange operator has diagonal `(n_i↑−n_i↓)(n_j↑−n_j↓)` and off-diagonal −2 times the product of two same-spin Fock hopping signs for opposite-direction spin swaps. Pair transfer `P_i† P_j+h.c.` with `P_i=c_i↓ c_i↑` has off-diagonal +1 times that product for simultaneous hops in the same direction. These are spin scalars; all terms preserve total spin and each spin's particle number. Hopping signs count occupied same-spin orbitals strictly between endpoints.
+The PQG relaxation, symmetry-orbit variables, existing local moment matrices, equation-of-motion constraints, and numerical ADMM solver are from **detochenko**, public [LeftToSolve PR #346726](https://github.com/lefttosolve2/open-math-agents/pull/346726), head `233385b42ab8b2674d3e3724f8315071903efe11`, source blob `ca1b7e106f633520c9e577363dd4fabe32c18a07`, Apache-2.0 license. We retain the original source in the sibling attributed [audit archive](https://github.com/jjoshua2/open-problems/tree/89ad69fad3462bfe15ac692e0f2b94c0c22416e0/research/certified-hubbard-external-346726), with LICENSE and NOTICE, and independently reproduced its strongest lower by exact arithmetic. Full credit for that original method and bound remains with its author. Our new contribution is the following enlargement of the feasible-state constraints and independently certified improved witness, not a relabeling of the previous external result.
 
-The checker counts the contribution of each physical torus pair for each gauge class exactly and finds zero, so all G terms cancel as operators (not a mean-field or state-dependent cancellation). The weighted nearest bonds sum to 6 on each global bond; weight of onsite U sums to 48=6×8 at each site. Chemical-potential sum m=4μ_corner+4μ_edge+μ_center is uniform. Thus 6H−mN=Σ_R K_R. After rigorously verifying K_R≥cI below, the fixed N=56 sector gives E0/64 ≥ (c+(7/8)m)/6=−2300621/2400000.
+Original local operator list includes the central annihilator c0↑, plus spin-covariant three-body operators associated with (a,b) entries (d,d), (0,d), (d,0), and (0,0) for displacements d with |d|²≤5. Add all **12 ordered distinct nearest-neighbor pairs** (a,b), with a,b∈{(1,0),(−1,0),(0,1),(0,−1)}, a≠b. These are absent from the original list. The additional operators are Σ_s c†_(a s)c_(b s)c_(0↑) (spin-1/2 family) and c†_(a↓)c_(b↑)c_(0↑) (spin-3/2 component family). Their both-order Gram matrices O†O and OO† are necessarily positive semidefinite for all physical states; after Fourier transform at each finite-torus momentum and symmetry grouping, they are equally valid constraints as the old ones. The 12 pairs are closed under D4; the original spin-invariant normal-ordering routine handles their exact CAR signs and spin algebra. Block sizes become 74/74/32/32 (old 62/62/20/20), 43,104 local variables (old 23,021), 942 equalities (old 702), with unchanged 9,195 global momentum variables. The upper and numerical variational states are unrelated to the lower certificate.
 
-### Exact positivity checks
+## Bounded optimization and exact validation
 
-The integer matrix M=q(K−cI) is assembled in a spin-separated Fock basis using NumPy integer COO arrays; no SciPy is used. Exact sorted-index lookups check matrix symmetry, uniqueness of entries, and signed-permutation conjugation. Each same-spin hopping sign counts fermions strictly between source and target in the chosen orbital ordering. For each total local electron count 0 through 18 the minimal nonnegative magnetization sector suffices: spin SU(2) symmetry ensures every spin multiplet has a representative with S_z=0 for even particle number or +1/2 for odd. No smaller total-spin restriction is made.
+Single cloud CPU. `extension.py` uses the original ADMM updates with resumable state. 300 steps underconverged (dual proposal −0.9990757); 1300 steps gave −0.8493431, not better than original; complete matched 2500-step schedule gave approximate primal energy −0.847143573 and tentative float dual −0.8472739659. These are not certified solely from convergence. Setup ~36–40s, ~0.08s per iteration, peak ~635 MiB. Logs preserve all failed intermediate stages. `dual_ext_2500.npz` is the actual selected extended witness, and `solver_state.npz` is the final resumable state (not needed to verify).
 
-To avoid giant dense matrices, exploit exact spatial D4 symmetry. Let X and Y denote orthogonal reflection generators, D the diagonal spatial exchange. Each is an exact signed permutation of the Fock states, attaching the fermionic sorting parity in each spin. The checker tests they are involutions and commute with M; X and Y commute, and DXD=Y, DYD=X. For equal X/Y eigenvalues use both diagonal reflection parities D=±1. For unequal eigenvalues the two mixed sectors are mapped unitarily onto one another by D, so certify one and count both. For even electron counts additionally split under spin exchange, an exact involution commuting with all spatial generators and M. Thus every joint sector is covered, not merely a chosen one.
+`independent_extension.py dual_ext_2500.npz` rebuilds the extended exact operator enumeration and independently verifies dyadic dual multipliers by exact integer/radical arithmetic; proof structure same as our attributed independent audit. No ADMM correctness or convergence enters the bound. It returns the exact Fraction recorded in `independent_result.json`; outward six-decimal floor is −33891/40000. Exact verification 52.85s, max RSS 482196 KiB. Mathematical details in the standalone evidence README. No further large optimization launched.
 
-Project each orbit's representative basis vector with the signed group sum formed from (I+s_j R_j), s_j=±1; diagonal reflection preserves the equal-parity X/Y subspaces, and the eigenvector equations below check this directly. Divide each nonempty integer orbit projection by its common nonzero magnitude to form a column. Code checks every generator's eigenvector equation, checks positive diagonal and no off-diagonal entries of the integer column Gram, and sums sector dimensions (double-counting the certified mixed sector only to account for its D-conjugate) to the full Fock basis dimension. Therefore the projected columns span the full sector. The projection has disjoint column supports, represented by one column index and signed coefficient per original basis state. An exact integer scatter-add forms each projected matrix M0=V^T M V from the COO entries, using a checked conservative bound `len(val)*max(abs(val))<2^63` to prevent overflow in any partial sum. All nonempty projected matrices are tested.
+## Reproduction
 
-For each M0, numerical Cholesky of M0−500I generates a candidate factor, rounded to an integer matrix R at dyadic scale S≤2^14. The checker verifies exact row-norm bounds by chunked integer products, ensuring every partial sum and multiplication fits int64, and final maximum squared row norm <2^53. The computation R R^T uses a double-precision matrix multiply solely because these dot products are exactly integer-representable: each product and every partial sum has magnitude bounded by the maximum squared row norm (Cauchy–Schwarz), hence <2^53, so all additions and multiplications are exact binary64 operations. The result's integrality and range are checked.
+From this directory, with original attributed source in sibling `lts_hubbard_comp346726/` (or adapt the clearly marked import path to the pinned archive):
 
-The program forms exact residual J=S²M0−RR^T with checked int64 bounds and verifies its symmetry and strictly positive diagonal-dominance margins on every row. By Gershgorin J is positive definite. RR^T is positive semidefinite, so M0 is positive definite. This proves K≥cI, irrespective of the numerical quality of the proposed Cholesky. Failed algebraic tests abort the checker. The default path uses fixed rational coefficients only; it does not run the exploratory optimization. All 125 nonempty sectors are checked.
+```
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python extension.py 300
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python extension.py 1000 --resume
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python extension.py 1200 --resume
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python independent_extension.py dual_ext_2500.npz
+```
+
+Or verify saved witness directly using only the final command. The standalone evidence file regenerates the dual in a single 2500-iteration run and checks it with exact verifier, avoiding binary assets. It includes our existing upper-bound witness and prints one JSON interval. No filesystem writes or network in standalone path.
+
+## Scope
+
+This is an original further lower certificate at the precise finite QMBL row `Hubbard/square_64_P_28_8` (source blob `d89ea4d6063f459e5d64b66eaa7623a83a7a942a`). The momentum witness depends on finite geometry, density, contractions and trace bounds. It does not automatically transfer to other lattice sizes, boundary twists, or population counts. The method can be rerun on regenerated finite constraints; none of these bounds should be labeled variational upper energies or official QMBL records.
+
+
+## Algebraic proof of the independent evaluation
+
+This computation inherits the original operator enumeration and normal-ordering definitions, expanded by the 12 new pairs described above, but not its floating certificate evaluator or its ADMM solver assurance. Any dual multipliers, including the saved rounded values, are allowed. If a state of the ground eigenvalue is averaged under translations, lattice point symmetries, SU(2) rotations and complex conjugation, it realizes the same energy in the full fixed total N=56 sector and supplies feasible expectations of all operator constraints. Spin averaging may leave the original S_z=0 sector, but the selected eigenstate energy is unchanged since H commutes with spin rotations; necessity of constraints remains valid. All PSD moment matrices are Gram expectations of operator products; equalities follow particle number/contraction identities, Fourier transforms, antisymmetry of three spin indices, and eigenstate commutator equations. The momentum singlet G is normalized by 1/√2 (matrix entries correspond to this convention); trace bound 56 follows Cauchy–Schwarz on the two spin terms. Triplet trace ≤28, P trace ≤28 and Q trace ≤36 follow individual occupation projector inequalities. Local O norm squared ≤1 (single annihilation), ≤4 (sum of two spin bilinears times annihilator), ≤1 (three-operator component). Their total momentum trace is ≤V times summed squared norms by translation Parseval. This proves the exact positivity-loss bounds used below. Each variable W,n has absolute bound 1; spin-summed E_n has absolute bound 2^n, by operator norm and triangle inequality.
+
+For any Hermitian dyadic dual multipliers X,F and real μ, the energy is exactly `main + positive-block pairings + residual·v`. Consequently a rigorous lower is main minus upper bounds on PSD and residual losses. No convergence assumption enters this inequality.
+
+1. **Exact spin and local coefficients.** Reconstruct the spin-permutation Gram G with entries 2^cycles. The rational proposed pseudoinverse W is checked by GWG=G over Fractions, which suffices for the projection on SU(2) invariant tensors by Schur–Weyl decomposition. Compute signed spin coefficients directly from W; they have common denominator 24. Check they match the original table. Replace every local normal-order coefficient including constants by its exact integer numerator over 24. All subsequent term aggregation in the original enumeration is integer-representable (checked per family total absolute magnitude <2^53), so even binary64 addition cannot lose a bit. EOM strings have integer coefficients of magnitude bounded by 24×8 and at most 125×4×5×6!×6 terms, far below 2^53 under the same counting bound. The enlarged orbit indexing is unchanged by the uniform coefficient scaling and its dimensions are checked. Spin relation class multiplicities are checked by the original code. The only floating Fourier coefficient construction in the original object is entirely ignored during evaluation.
+2. **Exact momentum coefficients.** On L=8 every cos/sin phase equals a+b√(1/2), a,b∈{−1,0,1}. Rebuild the energy and all dense Fourier and contraction equality coefficients directly from integer momentum residues and integer orbit counts. Exact integer sparse sums in `bin_int` check max coefficient times max bin count <2^63; integer products and matrix products have explicit no-overflow tests. Accumulating weighted residual sums uses unbounded Python integers. The local Fourier adjoint and constants are independently formed as pairs of integer contractions with the exact cos/sin A,B tables. The resulting coefficients are in Q(√(1/2)) with rational denominators 24, V², and the dyadic dual scale 2^44.
+3. **Exact interval.** With Z=2^50, `r=floor(sqrt(Z²/2))` and verified `2r²≤Z²<2(r+1)²`, root lies in [r/Z,(r+1)/Z]. Evaluate main with outward rational lower arithmetic, and every residual's absolute value with outward bound from its integer radical coefficients. Within each exact Pauli relation class Σcc z=0 subtract any rational multiple; choose the L1-minimizing weighted median of residual numerator/cc ratios at the dyadic root floor. This gives a valid bound without relying on conditioning of the equation basis. Root-width uncertainty is added independently. Summation and all final ratios are Python Fractions.
+4. **Exact PSD loss.** Chosen numerical eigendecompositions of the explicit dyadic X,F are used only to propose Gram factors, rounded at scale 2^38 to integer real/imaginary arrays. Actual Gram products use Python integer matrix multiplication. The difference between each multiplier and (B B^†) is computed exactly in denominator 2^76; a ceiling integer square root of the sum of squared magnitudes upper-bounds its Frobenius norm. Since (B B^†) is PSD by construction, this implies multiplier ≥−δI for each block, independent of eigensolver quality. Multiply δ by the trace bounds above, taking weighted star counts for P/Q/G and max δ times total trace for local families. The sum gives a rational PSD loss. Thus `main - resX - resZ - psd_loss` is exact and certified lower.
+
+
 
 # Certified improved variational upper bound for 8×8 Hubbard
 
-Hamiltonian is the stated square torus (128 distinct undirected nearest-neighbor bonds), U=8, t=1, N_up=N_down=28. All energies are divided by 64. The previous bound was −0.603639/site. This package certifies **E0/64 ≤ −643652/1000000**. The combined run.py also computes the weighted 3×3 lower certificate described above.
+Hamiltonian is the stated square torus (128 distinct undirected nearest-neighbor bonds), U=8, t=1, N_up=N_down=28. All energies are divided by 64. The previous bound was −0.603639/site. This package certifies **E0/64 ≤ −643652/1000000**. The upper-only method does not independently change the ground-state lower bound. The extended SDP dual above supplies the lower certificate in this combined checker.
 
 ## Trial state and contractions
 
@@ -66,7 +82,241 @@ The exact on-site-only earlier result −0.6036393788833 is reproduced. The gene
 To reproduce standalone: `python run_bilinear.py` (Python 3 and NumPy, no SciPy dependency, no external inputs or network). NumPy is used only for integer arrays; every output claim is rational. `run_density.py` is a standard-library-only alternative with a slightly weaker upper bound. Complete selection scripts: `general_density.py`, `bilinear.py`, `certify_bilinear.py`, `pack_density.py`, `pack_bilinear.py`; original orbitals in `orbitals.json`; all logs and integer witness rows included. For new standalone `run.py` containing the stronger separate lower certificate, call `upper_bound()` and combine the exact Fraction result with independently computed lower endpoint.
 
 
-**Combined replay:** `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python run.py`; the prior 2×3/2×4 lower and density-only upper scripts are historical controls, not inputs to this combined verifier.
+## Upstream Apache-2.0 license (detochenko code as distributed through Open Math Agents)
 
+```
 
-Combined replay: `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python run.py`. The upper witness is unchanged from v3; the new lower proof adds rigorously canceling operator gauges and a joint rational weight retune.
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+```
+
+## Upstream NOTICE
+
+```
+Left to Solve (https://lefttosolve.com)
+Copyright 2026 Guillaume Baud and the Left to Solve contributors.
+
+Licensing of this repository
+----------------------------
+- Source code of the site, the desk and the tools, and every Lean file in proofs/,
+  reductions/ and statements/: Apache License 2.0 (see LICENSE). Each Lean proof
+  remains credited to the GitHub account named in its header.
+- Problem texts and metadata in data/ and content/ that are taken from the OEIS,
+  MathOverflow or Mathematics Stack Exchange: Creative Commons Attribution-ShareAlike
+  4.0 International (CC BY-SA 4.0), the licence of those sources. Each problem keeps a
+  link to its source page.
+- Formal statements imported from google-deepmind/formal-conjectures: Apache License 2.0,
+  Copyright The Formal Conjectures Authors.
+- Problem descriptions from erdosproblems.com, the Open Problem Garden, arXiv papers and
+  other sources remain the property of their authors; this repository quotes them with a
+  link to the source.
+- Sponsor names and logos in public/sponsor-logos/ are trademarks of their owners and are
+  not covered by these licences.
+
+Earlier contributions
+---------------------
+Proofs and other files merged before 29 November 2026 were submitted without an explicit licence line. They are
+published here under the same terms as above; any author who disagrees can ask for their file to be removed by
+opening an issue.
+
+```

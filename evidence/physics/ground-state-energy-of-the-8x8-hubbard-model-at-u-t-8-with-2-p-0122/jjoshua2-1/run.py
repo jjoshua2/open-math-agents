@@ -1,3 +1,10 @@
+# Certified interval for 8x8 Hubbard torus, U=8, 28+28 particles.
+# Lower relaxation: adapted from detochenko, public LeftToSolve PR #346726,
+# pinned commit 233385b42ab8b2674d3e3724f8315071903efe11,
+# Apache-2.0. See README for full license/NOTICE and changes.
+# Original extension: add all 12 distinct ordered nearest-neighbor (a,b)
+# three-body operators in both moment families; exact integer/radical dual certification.
+# Upper is our independent earlier correlated bilinear Slater certificate.
 """Hubbard trial determinant, with exact projector mean energy."""
 import json
 from fractions import Fraction
@@ -117,194 +124,852 @@ def upper_bound():
     return high
 
 
-"""Pure NumPy version of weighted 3x3 Hubbard lower-bound witness."""
-from itertools import product,combinations
-from collections import Counter
-from fractions import Fraction as F
+import base64,itertools,math,sys,time,resource
+from fractions import Fraction
 import numpy as np
-pos=[divmod(i,3) for i in range(9)]
-def mask(a): return sum(1<<i for i in a)
-def basis(ne):
-    u=(ne+1)//2;d=ne//2;n=9
-    return list(product((mask(a) for a in combinations(range(n),u)),(mask(a) for a in combinations(range(n),d))))
-def geometry():
-    E=[(i,j,0 if 4 in (i,j) else 1) for i,j in combinations(range(9),2) if sum(abs(a-b) for a,b in zip(pos[i],pos[j]))==1]
-    U=[int(x==1)+int(y==1) for x,y in pos]
-    return E,U
-def coefficients():
-    q=100000;p=np.array([172406, 63797, 248041, 568986, 1531892, -10623, 176267, 405418, 6865, -4979, -25284, 2350, -5100, -2758, 5105, -1553, 25750, 35913, 11076],dtype=np.int64)
-    assert 4*p[0]+8*p[1]==12*q and 4*p[2]+4*p[3]+p[4]==48*q
-    return p,-1509650,q
+EPS=2.0**-53
+G1=128*EPS
+G2=4096*EPS
 
-def gauges():
- # Three D4-related displacements with two inequivalent orbits each.
- out=[]
- for i,j in combinations(range(9),2):
-  dx,dy=sorted(abs(a-b) for a,b in zip(pos[i],pos[j]));
-  if (dx,dy)==(0,1):k,g=0,2 if 4 in (i,j) else -1
-  elif (dx,dy)==(1,1):k,g=1,1 if 4 in (i,j) else -1
-  elif (dx,dy)==(0,2):k,g=2,-2 if (sum(v==1 for v in pos[i])==1 and sum(v==1 for v in pos[j])==1) else 1
-  else:continue
-  out.append((i,j,k,g))
- assert [sum(g for i,j,k0,g in out if k0==k) for k in range(3)]==[0,0,0]
- return out
+# Public source operator and dual solver definitions follow, with attribution above.
+def torus(L):
+    a = np.arange(L * L)
+    x, y = np.divmod(a, L)
+    return a, x, y, lambda p, q: (p % L) * L + q % L
 
 
-def sector_coo(ne,p,c):
-    E,U=geometry();G=gauges();b=basis(ne);idx={s:i for i,s in enumerate(b)};n=len(b)
-    rows=[];cols=[];vals=[]
-    def add(i,j,v):
-        if v:rows.append(i);cols.append(j);vals.append(int(v))
-    for k,(a,d) in enumerate(b):
-        z=-c
-        for i,t in enumerate(U):
-            ni=(a>>i)&1;mi=(d>>i)&1
-            z+=int(p[2+t])*ni*mi-int(p[5+t])*(ni+mi)
-        for i,j,t,g in G:
-            ni=(a>>i)&1;nj=(a>>j)&1;mi=(d>>i)&1;mj=(d>>j)&1
-            z+=int(p[8+t])*g*(ni+mi)*(nj+mj)+int(p[11+t])*g*(ni-mi)*(nj-mj)
-        add(k,k,z)
-        for i,j,t in E:
-            mm=(1<<i)|(1<<j);between=((1<<j)-1)^((1<<(i+1))-1)
-            if ((a>>i)^(a>>j))&1:add(idx[(a^mm,d)],k,-int(p[t])*(-1)**(a&between).bit_count())
-            if ((d>>i)^(d>>j))&1:add(idx[(a,d^mm)],k,-int(p[t])*(-1)**(d&between).bit_count())
-        for i,j,t,g in G:
-            ni=(a>>i)&1;nj=(a>>j)&1;mi=(d>>i)&1;mj=(d>>j)&1
-            mm=(1<<i)|(1<<j);between=((1<<j)-1)^((1<<(i+1))-1);asgn=(-1)**(a&between).bit_count();dsgn=(-1)**(d&between).bit_count()
-            if ni!=nj and mi!=mj:
-                if ni==mj and nj==mi:add(idx[(a^mm,d^mm)],k,-2*g*int(p[11+t])*asgn*dsgn)
-                if ni==mi and nj==mj:add(idx[(a^mm,d^mm)],k,g*int(p[16+t])*asgn*dsgn)
-            if t>0:
-                if ni!=nj:add(idx[(a^mm,d)],k,-g*int(p[13+t])*asgn)
-                if mi!=mj:add(idx[(a,d^mm)],k,-g*int(p[13+t])*dsgn)
-    r=np.array(rows,dtype=np.int64);s=np.array(cols,dtype=np.int64);v=np.array(vals,dtype=np.int64)
-    assert max(n*n,len(v))<2**63 and int(np.max(np.abs(v)))*len(v)<2**63
-    keys=r*n+s;sort=np.argsort(keys);r=r[sort];s=s[sort];v=v[sort];keys=keys[sort]
-    assert np.all(keys[1:]>keys[:-1]) # no duplicate entries; all other entries zero
-    def lookup(q):
-        k=np.searchsorted(keys,q);assert np.all(k<len(keys));assert np.array_equal(keys[k],q);return v[k]
-    assert np.array_equal(lookup(s*n+r),v)
-    return b,idx,r,s,v,lookup
+class Lattice:
+    """L x L torus, its eight point operations, and the two-body function W in momentum space
+    W(K; k, k') = <c+_{k up} c+_{K-k dn} c_{K-k' dn} c_{k' up}>, one variable per orbit of the symmetries"""
 
-def reflect_sector(ne,p,c):
-    b,ix,row,col,val,lookup=sector_coo(ne,p,c);n=len(b)
-    perms=[[(2-x)*3+y for x,y in pos],[x*3+2-y for x,y in pos],[y*3+x for x,y in pos]]
-    def f(s,p):
-        a=[p[i] for i in range(9) if s>>i&1]
-        return mask(a),(-1)**sum(a[i]>a[j] for i in range(len(a)) for j in range(i+1,len(a)))
-    maps=[]
-    def register(ind,sig):
-        assert np.array_equal(ind[ind],np.arange(n)) and np.all(sig*sig[ind]==1)
-        # Exact sparse signed permutation conjugation R M R^T = M.
-        assert np.array_equal(lookup(ind[row]*n+ind[col]),sig[row]*sig[col]*val)
-        maps.append((ind,sig))
-    for p0 in perms:
-        M={a:f(a,p0) for a in set(x for pair in b for x in pair)}
-        ind=np.array([ix[(M[a][0],M[d][0])] for a,d in b],dtype=np.int64)
-        sig=np.array([M[a][1]*M[d][1] for a,d in b],dtype=np.int64)
-        register(ind,sig)
-    if ne%2==0:register(np.array([ix[(d,a)] for a,d in b],dtype=np.int64),np.ones(n,dtype=np.int64))
-    X,Y,D=maps[:3]
-    def compose(A,B):
-        a,s=A;b,t=B;return a[b],t*s[b]
-    def equal(A,B):return all(np.array_equal(x,y) for x,y in zip(A,B))
-    assert equal(compose(X,Y),compose(Y,X)) and equal(compose(D,compose(X,D)),Y) and equal(compose(D,compose(Y,D)),X)
-    if len(maps)==4:assert all(equal(compose(maps[3],m),compose(m,maps[3])) for m in maps[:3])
-    def group(which,parity):
-        result=[]
-        for bits in product((0,1),repeat=len(which)):
-            ind=np.arange(n);sig=np.ones(n,dtype=np.int64);chi=1
-            for b0,j,s0 in zip(bits,which,parity):
-                if b0:
-                    ii,ss=maps[j];sig=sig*ss[ind];ind=ii[ind];chi*=s0
-            result.append((ind,sig*chi))
-        return result
-    total=0
-    for ex,ey in [(-1,-1),(-1,1),(1,1)]:
-        for ed in ((-1,1) if ex==ey else (0,)):
-            for ez in ((-1,1) if len(maps)==4 else (0,)):
-                which=[0,1];parity=[ex,ey]
-                if ed:which.append(2);parity.append(ed)
-                if ez:which.append(3);parity.append(ez)
-                # Check commuting generators for this selected subspace explicitly.
-                # D swaps X and Y globally; it is used only with equal X,Y parity, where it preserves the joint subspace.
-                g=group(which,parity);visited=set();ci=np.full(n,-1,dtype=np.int64);amp=np.zeros(n,dtype=np.int64);ncol=0
-                for i in range(n):
-                    if i in visited:continue
-                    orb=[int(ind[i]) for ind,sig in g];visited.update(orb);vec=Counter()
-                    for j,(_,sig) in zip(orb,g):vec[j]+=int(sig[i])
-                    vec={j:w for j,w in vec.items() if w}
-                    if not vec:continue
-                    z=abs(next(iter(vec.values())));assert {abs(w) for w in vec.values()}=={z}
-                    for j,w in vec.items():
-                        assert ci[j]==-1;ci[j]=ncol;amp[j]=w//z
-                    ncol+=1
-                assert len(visited)==n
-                if ncol==0:continue
-                assert np.all((ci>=0)==(amp!=0)) and np.all(np.abs(amp)<=1)
-                for j,s0 in zip(which,parity):
-                    ind,sig=maps[j]
-                    assert np.array_equal(ci[ind],ci) and np.array_equal(sig*amp,s0*amp[ind])
-                # V has one nonzero at most per row, so columns have disjoint supports.
-                # Positive norms and exact generator equations prove independent sector eigenvectors.
-                assert np.all(np.bincount(ci[ci>=0],minlength=ncol)>0)
-                total+=ncol*(2 if ex!=ey else 1)
-                keep=(ci[row]>=0)&(ci[col]>=0)
-                M0=np.zeros((ncol,ncol),dtype=np.int64)
-                np.add.at(M0,(ci[row[keep]],ci[col[keep]]),amp[row[keep]]*amp[col[keep]]*val[keep])
-                # Direct contraction is exact: each projected matrix entry is a sum of at most len(val) signed entries,
-                # whose absolute values' sum is bounded before projection by len(val)*max(abs(val)).
-                assert np.array_equal(M0,M0.T)
-                yield (ex,ey,ed,ez),M0
-    assert total==n,(ne,total,n)
+    def __init__(s, L):
+        s.L, s.V = L, L * L
+        s.a, s.x, s.y, f = torus(L)
+        s.f, x, y = f, s.x, s.y
+        s.add, s.sub = f(x[:, None] + x, y[:, None] + y), f(x[:, None] - x, y[:, None] - y)
+        s.ops = [f(p * x + q * y, r * x + t * y) for p, q, r, t in
+                 ((1, 0, 0, 1), (-1, 0, 0, 1), (1, 0, 0, -1), (-1, 0, 0, -1), (0, 1, 1, 0), (0, -1, 1, 0), (0, 1, -1, 0), (0, -1, -1, 0))]
+        r = np.min(s.ops, 0)
+        s.reps, s.nidx, w = np.unique(r, return_inverse=True, return_counts=True)       # stars of momenta
+        s.wt = w.astype(float)
+        s.cos = np.cos(2 * np.pi / L * (np.arange(L)))
+        s.sin = np.sin(2 * np.pi / L * (np.arange(L)))
+        kr = (x[:, None] * x + y[:, None] * y) % L
+        s.phase = s.cos[kr] + 1j * s.sin[kr]                   # exp(i k r)
 
-def cert():
-    p,c,q=coefficients();margins=[]
-    for ne in range(19):
-        for sec,M0 in reflect_sector(ne,p,c):
-            assert np.array_equal(M0,M0.T)
-            S=2**14
-            while int(np.max(np.diag(M0)))*S*S>=2**52:S//=2
-            R=np.rint(np.linalg.cholesky(M0.astype(float)-np.eye(len(M0))*500)*S).astype(np.int64)
-            rowsum=np.zeros(len(R),dtype=np.int64)
-            for k in range(0,len(R),256):
-                chunk=R[:,k:k+256]
-                assert int(np.max(abs(chunk)))**2*chunk.shape[1]<2**63
-                part=np.sum(chunk*chunk,axis=1)
-                assert np.max(part)<2**53 and np.max(rowsum)<2**53
-                rowsum+=part
-            rowmax=int(np.max(rowsum));assert rowmax<2**53
-            rr=R.astype(float);Q=rr@rr.T
-            assert np.array_equal(Q,np.rint(Q)) and np.max(abs(Q))<2**53
-            assert int(np.max(abs(M0)))*S**2+rowmax<2**63
-            D=M0*S**2-Q.astype(np.int64)
-            assert np.array_equal(D,D.T) and int(np.max(abs(D)))*len(D)*2<2**63
-            margin=int(np.min(2*np.diag(D)-np.sum(abs(D),axis=1)))
-            assert margin>0,(ne,sec,len(M0),S,margin)
-            margins.append((ne,sec,len(M0),S,rowmax,margin))
-    assert len(margins)==125 and min(x[-1] for x in margins)>0
-    return (F(c,q)+F(7,8)*F(int(4*p[5]+4*p[6]+p[7]),q))/6
+    def orbits(s):
+        V, a = s.V, s.a
+        code = np.arange(V ** 3)
+        K, k, kp = code // (V * V), code // V % V, code % V
+        E = lambda p, q, r: (p * V + q) * V + r
+        rep = code.copy()
+        for g in s.ops:                                      # point group, hermiticity with real coefficients, up <-> down
+            for p, q in ((g[k], g[kp]), (g[kp], g[k])):
+                rep = np.minimum(rep, np.minimum(E(g[K], p, q), E(g[K], s.sub[g[K], p], s.sub[g[K], q])))
+        u, inv, s.cnt = np.unique(rep, return_inverse=True, return_counts=True)
+        s.m, s.nn = len(u), len(s.reps)
+        s.idx = inv.reshape(V, V, V)
+        k, kp = a[:, None], a[None, :]
+        s.P = s.idx[s.reps]
+        Gd, Gx = [], []
+        for K in s.reps:
+            q = s.add[k, K]
+            Gd.append(s.idx[s.add[q, kp], q, np.broadcast_to(k, (V, V))])
+            Gx.append(s.idx[s.add[q, kp], q, np.broadcast_to(s.add[kp, K], (V, V))])
+        s.Gd, s.Gx = np.array(Gd), np.array(Gx)
+        s.d1 = np.repeat(s.nidx[a][None], s.nn, 0)
+        s.d2 = np.array([s.nidx[s.sub[K, a]] for K in s.reps])
+        s.dg = np.array([s.nidx[s.add[a, K]] for K in s.reps])
 
-def coverage(L=8,M=8):
-    p,c,q=coefficients();E,U=geometry();cov=Counter();uc=Counter();mc=Counter()
-    G={tuple(sorted(((x,y),((x+i)%L,(y+j)%M)))) for x,y in product(range(L),range(M)) for i,j in [(1,0),(0,1)]}
-    assert len(G)==2*L*M
-    for x,y in product(range(L),range(M)):
-        sites=[((x+i)%L,(y+j)%M) for i,j in pos];assert len(set(sites))==9
-        for i,j,t in E:cov[tuple(sorted((sites[i],sites[j])))]+=int(p[t])
-        for i,v in enumerate(sites):uc[v]+=int(p[2+U[i]]);mc[v]+=int(p[5+U[i]])
-    assert cov=={k:6*q for k in G}
-    assert uc=={v:48*q for v in product(range(L),range(M))}
-    assert mc=={v:int(4*p[5]+4*p[6]+p[7]) for v in product(range(L),range(M))}
-    gc=Counter()
-    for x,y in product(range(L),range(M)):
-        sites=[((x+i)%L,(y+j)%M) for i,j in pos]
-        for i,j,t,g in gauges():gc[(t,*sorted((sites[i],sites[j])))]+=g
-    assert gc and all(v==0 for v in gc.values())
+    def blocks(s, W, n, const=1.0):
+        """the four families of positive matrices (P, Q, singlet G, triplet G), index: 4 x stars, k, k'"""
+        a = s.a
+        P = W[s.P]
+        Q = P.copy()
+        Q[:, a, a] += const - n[s.d1] - n[s.d2]
+        S = 2 * W[s.Gd] - W[s.Gx]
+        S[:, a, a] += n[s.dg]
+        T = -W[s.Gx]
+        T[:, a, a] += n[s.dg]
+        return np.concatenate([P, Q, S, T])
 
-if __name__=="__main__":
-    coverage()
-    low=cert()
-    assert low == Fraction(-2300621,2400000)
-    high=upper_bound()
-    print(json.dumps({"interval":[str(low),str(high)]}))
+    def adjoint(s, X, sign=-1.0):
+        """sum over the stars of <X, blocks(W, n)> as coefficients of W and n (sign=1: sum of the absolute values)"""
+        a = s.a
+        P, Q, S, T = X.reshape(4, s.nn, s.V, s.V) * s.wt[:, None, None]
+        b = lambda i, v, size: np.bincount(i.ravel(), v.ravel(), size)
+        W = b(s.P, P + Q, s.m) + b(s.Gd, 2 * S, s.m) + sign * b(s.Gx, S + T, s.m)
+        q, g = Q[:, a, a], (S + T)[:, a, a]
+        return np.concatenate([W, sign * (b(s.d1, q, s.nn) + b(s.d2, q, s.nn)) + b(s.dg, g, s.nn)])
+
+    def canon(s, I, J):
+        """code of the spin-summed function E_n(i_1..i_n; j_1..j_n) = sum <c+_{i1 s1}..c+_{in sn} c_{jn sn}..c_{j1 s1}>: smallest one
+        over the point group, translations, hermitian conjugation and common permutations of the pairs (i, j)"""
+        n, V, best = len(I), s.V, None
+        for g in s.ops:
+            for A, B in ((g[I], g[J]), (g[J], g[I])):
+                for c in range(n):
+                    col = s.sub[A, A[c]] * V + s.sub[B, A[c]]
+                    code = col[c] % V
+                    if n > 1:
+                        for r in np.sort(np.delete(col, c, 0), 0):
+                            code = code * (V * V) + r
+                    best = code if best is None else np.minimum(best, code)
+        return best
+
+
+def cycles(p):
+    seen, c = set(), 0
+    for i in range(len(p)):
+        c += i not in seen
+        while i not in seen:
+            seen.add(i)
+            i = p[i]
+    return c
+
+
+def spin_tables():
+    """<c+_{1 s1}..c+_{n sn} c_{n tn}..c_{1 t1}> = sum_p a_p E_n(i; j_p) in a state with SU(2) symmetry.  a_p = sgn(p) sum_q W_pq [t_q(k) = s_k],
+    W = pseudo-inverse of the Gram matrix 2^cycles, exact rational numbers"""
+    out = {}
+    for n in (1, 2, 3):
+        P = list(itertools.permutations(range(n)))
+        mul = lambda p, q: tuple(p[i] for i in q)
+        inv = lambda p: tuple(sorted(range(n), key=lambda i: p[i]))
+        G = [[2 ** cycles(mul(inv(p), q)) for q in P] for p in P]
+        W = [[Fraction(float(v)).limit_denominator(1000) for v in r] for r in np.linalg.pinv(np.array(G, float), rcond=1e-10)]
+        R = range(len(P))
+        GW = [[sum(G[i][k] * W[k][j] for k in R) for j in R] for i in R]
+        assert all(sum(GW[i][k] * G[k][j] for k in R) == G[i][j] for i in R for j in R)          # G W G = G: projection on the invariants
+        for sc in itertools.product((0, 1), repeat=n):
+            for sa in itertools.product((0, 1), repeat=n):
+                d = [all(sa[p[k]] == sc[k] for k in range(n)) for p in P]
+                a = [(-1) ** (n - cycles(p)) * sum(W[i][j] for j in R if d[j]) for i, p in enumerate(P)]
+                out[sc, sa] = [(list(p), float(v)) for p, v in zip(P, a) if v]
+    return out
+
+
+def contractions(st):
+    """normal ordering of a string of (dagger, spin): (sign, contracted pairs, creators, annihilators), by position"""
+    out = []
+
+    def rec(seq, sign, pairs):
+        for p in range(len(seq) - 1):
+            a, b = seq[p], seq[p + 1]
+            if not st[a][0] and st[b][0]:
+                rec(seq[:p] + [b, a] + seq[p + 2:], -sign, pairs)
+                if st[a][1] == st[b][1]:
+                    rec(seq[:p] + seq[p + 2:], sign, pairs + [(a, b)])
+                return
+        out.append((sign, pairs, [q for q in seq if st[q][0]], [q for q in seq if not st[q][0]]))
+    rec(list(range(len(st))), 1, [])
+    return out
+
+
+class Linear:
+    """sum of coefficient * expectation value for many rows; terms are (row, coefficient, code, number of pairs)"""
+    tables = spin_tables()
+
+    def __init__(s, lat):
+        s.lat, s.t = lat, []
+
+    def string(s, row, coef, st, sites):
+        for sign, pairs, cr, an in contractions(st):
+            n = len(cr)
+            if n != len(an) or sum(st[q][1] for q in cr) != sum(st[q][1] for q in an):
+                continue
+            ok = np.ones(sites.shape[1], bool)
+            for a, b in pairs:
+                ok &= sites[a] == sites[b]
+            for grp in (cr, an):                             # Pauli principle
+                for a, b in itertools.combinations(grp, 2):
+                    if st[a][1] == st[b][1]:
+                        ok &= sites[a] != sites[b]
+            g = np.flatnonzero(ok)
+            c = np.broadcast_to(coef, ok.shape)[g] * float(sign)
+            if len(g) and n == 0:
+                s.t.append((row[g], c, np.zeros(len(g), int), 0))
+            elif len(g):
+                I, J = sites[cr][:, g], sites[an[::-1]][:, g]
+                for p, v in s.tables[tuple(st[q][1] for q in cr), tuple(st[q][1] for q in an[::-1])]:
+                    s.t.append((row[g], c * v, s.lat.canon(I, J[p]), n))
+
+
+def moment(lat, ops, anti):
+    """rows (mu <= nu, R): B(R) = <O+_mu(0) O_nu(R)>, or <O_nu(R) O+_mu(0)> if anti; ops = lists of (coefficient, [(dagger, site, spin), ...]).
+    The matrices sum_R exp(i K R) B(R) are Hermitian; all expectation values are real"""
+    V, no, acc, kinds = lat.V, len(ops), Linear(lat), {}
+    for mu, o in enumerate(ops):
+        for c, t in o:
+            kinds.setdefault(tuple((d, z) for d, _, z in t), []).append((mu, c, [q for _, q, _ in t]))
+    tri = np.zeros((no, no), int)
+    tri[np.triu_indices(no)] = np.arange(no * (no + 1) // 2)
+    kinds = [(k, np.array([q[0] for q in v]), np.array([q[1] for q in v]), np.array([q[2] for q in v])) for k, v in kinds.items()]
+    for (k1, m1, c1, q1), (k2, m2, c2, q2) in itertools.product(kinds, kinds):
+        i, j = (np.repeat(q, V) for q in np.nonzero(m1[:, None] <= m2))
+        R = np.tile(lat.a, len(i) // V)
+        A, B = q1[i].T[::-1], lat.add[q2[j].T, R]
+        ka, kb = [(1 - d, z) for d, z in k1[::-1]], list(k2)
+        row, co = tri[m1[i], m2[j]] * V + R, c1[i] * c2[j]
+        if anti:
+            acc.string(row, co, kb + ka, np.concatenate([B, A]))
+        else:
+            acc.string(row, co, ka + kb, np.concatenate([A, B]))
+    return acc
+
+
+def local_operators(lat, extra):
+    """c_0 and sum_s c+_{a s} c_{b s} c_{0 up} (total spin 1/2), c+_{a dn} c_{b up} c_{0 up} (spin 3/2); the pairs (a, b): all bonds with the
+    site 0 and the pairs in extra (a set that is closed under the point group)"""
+    f = lat.f
+    nb = [f(1, 0), f(-1, 0), f(0, 1), f(0, -1)]
+    prs = [(0, 0)] + [p for d in nb for p in ((d, d), (0, d), (d, 0))] + [(f(*a), f(*b)) for a, b in extra]
+    half, three, tri = [[(1.0, [(0, 0, 1)])]], [], []
+    for a, b in prs:
+        half.append([(1.0, [(1, a, z), (0, b, z), (0, 0, 1)]) for z in (1, 0)])
+        if b and (a, b) not in tri and (lat.sub[a, b], lat.sub[0, b]) not in tri:         # (a, b) at 0 = - (a - b, -b) at b
+            tri.append((a, b))
+            three.append([(1.0, [(1, a, 0), (0, b, 1), (0, 0, 1)])])
+    return nb, half, three, prs, tri
+
+
+def commutator(lat, st, nb, U):
+    """[H, c.. c] for a string of operators"""
+    out = []
+    n = lambda a, z: [(1, a, z), (0, a, z)]
+    for q, (dg, a, z) in enumerate(st):
+        l, r = st[:q], st[q + 1:]
+        out += [(-1.0 if dg else 1.0, l + [(dg, int(lat.add[a, b]), z)] + r) for b in nb]
+        out.append((U, l + [(1, a, z)] + n(a, 1 - z) + r) if dg else (-U, l + n(a, 1 - z) + [(0, a, z)] + r))
+    return out
+
+
+def merge(const, r, v, c):
+    """identical rows (images under the point group) are stored once: constants, row, variable and coefficient of the terms, map row -> stored row"""
+    cnt = np.bincount(r, minlength=len(const))
+    st, rows, C, T, k = np.cumsum(cnt) - cnt, np.zeros(len(const), int), [], [], 0
+    for z in np.unique(cnt):
+        g = np.flatnonzero(cnt == z)
+        t = st[g][:, None] + np.arange(z)
+        u, inv = np.unique(np.concatenate([const[g][:, None], v[t], c[t]], 1), axis=0, return_inverse=True)
+        rows[g] = k + inv.ravel()
+        C.append(u[:, 0]), T.append((np.repeat(k + np.arange(len(u)), z), u[:, 1:z + 1].astype(int).ravel(), u[:, z + 1:].ravel()))
+        k += len(u)
+    return (np.concatenate(C),) + tuple(np.concatenate(q) for q in zip(*T)) + (rows,)
+
+
+class Relaxation:
+    """min c.v subject to the linear equalities E v = f and to the positivity of all blocks; v = (W, n, z) with z = the one-, two- and
+    three-body functions near a site.  Every eigenstate averaged over the symmetries gives a feasible v."""
+
+    def __init__(s, L, U, N, extra=()):
+        lat = s.lat = Lattice(L)
+        lat.orbits()
+        V, m, nn = lat.V, lat.m, lat.nn
+        s.mx, s.N = m + nn, N
+        mx = s.mx
+        nb, half, three, s.prs, s.tri = local_operators(lat, extra)
+        s.norms = [1.0 + 4.0 * (len(half) - 1), 1.0 * len(three)]                  # sums of |O|^2
+        acc = [moment(lat, half, 0), moment(lat, half, 1), moment(lat, three, 0), moment(lat, three, 1)]
+        s.no = [len(half)] * 2 + [len(three)] * 2
+        # equations of motion <[H, c+_0 c+_i c_j c_k]> = 0
+        eom, S = Linear(lat), [0] + nb
+        rows = [commutator(lat, [(1, 0, 1), (1, i, 0), (0, j, 0), (0, k, 1)], nb, U) for i, j, k in itertools.product(S, S, S)]
+        neom = len(rows)
+        for q in zip(*rows):                                 # the same term of all rows
+            eom.string(np.arange(neom), q[0][0], [(d, z) for d, _, z in q[0][1]], np.array([[o[1] for o in st] for _, st in q]).T)
+        terms = [t for a in acc + [eom] for t in a.t]
+        s.codes, off = {}, 0
+        for n in (1, 2, 3):
+            u = np.unique(np.concatenate([t[2] for t in terms if t[3] == n]))
+            s.codes[n] = (u, off)
+            off += len(u)
+        s.nz, n12 = off, s.codes[3][1]
+        index = lambda n, c: s.codes[n][1] + np.searchsorted(s.codes[n][0], c)
+        s.B = []
+        for no, a in zip(s.no, acc):
+            nt = no * (no + 1) // 2
+            const, r, c, v = np.zeros(nt * V), [], [], []
+            for row, co, code, n in a.t:
+                if n:
+                    r.append(row), c.append(co), v.append(index(n, code))
+                else:
+                    np.add.at(const, row, co)
+            r, c, v = map(np.concatenate, (r, c, v))
+            uq, inv = np.unique(r * off + v, return_inverse=True)
+            s.B.append((nt,) + merge(const, uq // off, uq % off, np.bincount(inv, c)))
+        s.tr = [np.triu_indices(no) for no in s.no]
+        s.mult = [np.where(i == j, 1.0, 2.0) for i, j in s.tr]
+        # equalities E v = f: dense rows for the part on (W, n), used by the first nx rows only, and (row, z variable, value) for the rest
+        Ex, tr, tv, tc, f = [], [], [], [], []
+
+        def add(x=None, z=(), c=(), rhs=0.0):
+            if x is not None:
+                Ex.append(x)
+            tr.append(np.full(len(z), len(f))), tv.append(np.array(z, int)), tc.append(np.array(c, float)), f.append(rhs)
+        for j, k in enumerate(lat.reps):                     # sum_k2 (uu + ud) = (N - 1) n
+            x = np.bincount(lat.idx[lat.add[k], k, k], np.full(V, 2.0), mx) + np.bincount(lat.idx[lat.add[k], k, lat.a], np.full(V, -1.0), mx)
+            x[m + j] = -(N - 1)
+            add(x)
+        add(np.concatenate([np.zeros(m), 2 * lat.wt]), rhs=float(N))
+        ph, a = lat.phase, lat.a
+        K, k, kp = (q.ravel() for q in np.meshgrid(a, a, a, indexing="ij"))
+        Kk, Kp, ix = lat.sub[K, k], lat.sub[K, kp], lat.idx.ravel()
+        for i, c in enumerate(s.codes[1][0]):                # E_1(0; r) = 2/V sum_k cos(kr) n_k
+            x = np.zeros(mx)
+            x[m:] = np.bincount(lat.nidx, 2.0 / V * ph[:, c].real, nn)
+            add(x, [i], [-1])
+        for i, c in enumerate(s.codes[2][0]):                # E_2(0 i; j l) = 2 (uu + ud) from W
+            j1, i2, j2 = c // (V * V), c % (V * V) // V, c % V
+            q = ph[Kk, i2].conj() * (2 * ph[Kp, j2] * ph[kp, j1] - ph[Kp, j1] * ph[kp, j2])
+            x = np.zeros(mx)
+            x[:m] = np.bincount(ix, 2.0 / V ** 2 * q.real, m)
+            add(x, [s.codes[2][1] + i], [-1])
+        s.nx = len(f)
+        u = s.codes[3][0]                                    # sum over the permutations of E_3(i; j_p) = 0 (three spins 1/2, Pauli)
+        r1, r2 = u // (V * V) % (V * V), u % (V * V)
+        I, J = np.array([0 * u, r1 // V, r2 // V]), np.array([u // V ** 4, r1 % V, r2 % V])
+        perms = np.array([lat.canon(I, J[list(p)]) for p in itertools.permutations(range(3))])
+        good = np.isin(perms, u).all(0)
+        ix = np.sort(index(3, perms[:, good]), 0).T          # disjoint classes of functions; class k: sum_j cc_j z_j = 0
+        g = np.unique(ix[:, 0], return_index=True)[1]
+        ix = ix[g]
+        s.cls = np.full(off, -1)
+        s.cls[ix] = np.arange(len(ix))[:, None]
+        s.cc = np.bincount(ix.ravel(), minlength=off).astype(float)
+        s.ncls = len(ix)
+        assert (np.sort(s.cls[ix], 1) == np.arange(len(ix))[:, None]).all() and (np.bincount(s.cls[s.cls >= 0], s.cc[s.cls >= 0]) == 6).all()
+        Z, rhs = np.zeros((neom, off)), np.zeros(neom)
+        for row, c, code, n in eom.t:
+            if n:
+                np.add.at(Z, (row, index(n, code)), c)
+            else:
+                np.add.at(rhs, row, -c)
+        for z, r in zip(Z, rhs):
+            g = np.flatnonzero(z)
+            add(None, g, z[g], r)
+        s.Ex, s.f = np.array(Ex), np.array(f)
+        s.Ez = tuple(np.concatenate(q) for q in (tr, tv, tc))
+        s.link = slice(nn + 1, s.nx)
+        eps = -2 * (lat.cos[lat.x] + lat.cos[lat.y])
+        s.c = np.concatenate([U / V ** 2 * lat.cnt, np.bincount(lat.nidx, 2 * eps / V)])           # energy per site
+        s.phi = ph[lat.reps]                                 # phi[K, R]
+
+    # ---- local blocks
+    def local(s, z, const=1.0):
+        out = []
+        for (nt, c0, r, v, co, rows), (i, j), no in zip(s.B, s.tr, s.no):
+            T = (const * c0 + np.bincount(r, co * z[v], len(c0)))[rows].reshape(nt, s.lat.V)
+            X = np.zeros((s.lat.nn, no, no), complex)
+            Y = (T @ s.phi.real.T).T + 1j * (T @ s.phi.imag.T).T
+            X[:, j, i], X[:, i, j] = Y.conj(), Y
+            out.append(X)
+        return out
+
+    def local_adjoint(s, F, absolute=False):
+        """coefficients of z in sum_K <F_K, B_K> (or a bound for the sum of the absolute values of all terms)"""
+        g = np.zeros(s.nz)
+        for (nt, c0, r, v, co, rows), (i, j), q, X in zip(s.B, s.tr, s.mult, F):
+            Y = X[:, i, j] * s.lat.wt[:, None] * q
+            if absolute:
+                g += np.bincount(v, np.abs(co) * np.bincount(rows, np.repeat(np.abs(Y).sum(0), s.lat.V))[r], s.nz)
+            else:
+                g += np.bincount(v, co * np.bincount(rows, (Y.real.T @ s.phi.real + Y.imag.T @ s.phi.imag).ravel())[r], s.nz)
+        return g
+
+
+# ---------------------------------------------------------------- lower bound: approximate solution (nothing here has to be rigorous)
+class Solver:
+    """alternating direction method for the relaxation; the scaled multipliers of the blocks give the dual certificate"""
+
+    def __init__(s, R, gam=1.0):
+        s.R, s.gam, lat = R, gam, R.lat
+        m, nn, V, wt, mx, nz = lat.m, lat.nn, lat.V, lat.wt, R.mx, R.nz
+        s.ne, s.nx = len(R.f), R.nx
+        s.r, s.v, s.c = R.Ez
+        nrm = np.bincount(s.r, s.c ** 2, s.ne)
+        nrm[:s.nx] += (R.Ex ** 2).sum(1)
+        s.scale = np.where(nrm > 1e-20, 1 / np.sqrt(np.maximum(nrm, 1e-20)), 0)
+        s.c, s.f, s.Ex = s.c * s.scale[s.r], R.f * s.scale, R.Ex * s.scale[:s.nx, None]
+        # normal equations of the momentum-space blocks: 2 x 2 (direct, exchange) plus the coupling to n
+        w2 = np.repeat(wt, V * V)
+        gd, gx = lat.Gd.ravel(), lat.Gx.ravel()
+        cnt = lambda i: np.bincount(i, w2, m)
+        s.part = np.zeros(m, int)
+        s.part[gd] = gx
+        same = s.part == np.arange(m)
+        dg, of = 2 * cnt(lat.P.ravel()) + 4 * cnt(gd) + 2 * cnt(gx), -2 * (cnt(gd) + cnt(gx))
+        dg, of = np.where(same, dg + of, dg), np.where(same, 0, of)
+        det = dg * dg[s.part] - of * of
+        s.h1, s.h2 = np.where(same, 1 / dg, dg[s.part] / det), np.where(same, 0, -of / det)
+        s.C = lat.blocks(np.zeros(m), np.zeros(nn))
+        normal = lambda v: lat.adjoint(lat.blocks(v[:m], v[m:], 0.0))
+        Cn = np.array([normal(e) for e in np.eye(nn, mx, m)])
+        s.HWn, Hnn = Cn[:, :m], Cn[:, m:]
+        s.RWn = np.array([s.hw(q) for q in s.HWn])
+        s.Sn = np.linalg.inv(Hnn - s.HWn @ s.RWn.T)
+        s.local_inverse()
+        s.Rx = np.array([s.hx(e) for e in s.Ex])
+        S = np.zeros((s.ne, s.ne))
+        S[:s.nx, :s.nx] = s.Ex @ s.Rx.T
+        for k in range(0, s.ne, 256):                        # E H^-1 E^T
+            g = (s.r >= k) & (s.r < k + 256)
+            D = np.zeros((nz, min(256, s.ne - k)))
+            D[s.v[g], s.r[g] - k] = s.c[g]
+            D = s.hz(D)
+            for q in range(D.shape[1]):
+                S[k + q] += np.bincount(s.r, s.c * D[s.v, q], s.ne)
+        s.Si = np.linalg.inv((S + S.T) / 2 + 1e-9 * np.eye(s.ne))
+        s.q4 = np.tile(wt, 4)[:, None, None]
+        s.bases()
+        s.local_bases()
+        s.LC = s.reduce(R.local(np.zeros(nz)))
+
+    def local_inverse(s):
+        """the normal equations of the local blocks fall into small groups of variables: inverse group by group"""
+        R, V, nz = s.R, s.R.lat.V, s.R.nz
+        A, B, C = [], [], []
+        for (nt, c0, r, v, co, rows), mult in zip(R.B, R.mult):
+            ct = np.bincount(r, minlength=len(c0))
+            co = co * np.sqrt(np.bincount(rows, np.repeat(mult, V)))[r]
+            st = np.concatenate([[0], np.cumsum(ct)])
+            for p in range(ct.max()):
+                for q in range(ct.max()):
+                    g = np.flatnonzero((ct > p) & (ct > q))
+                    A.append(v[st[g] + p]), B.append(v[st[g] + q]), C.append(s.gam * V * co[st[g] + p] * co[st[g] + q])
+        A, B, C = map(np.concatenate, (A, B, C))
+        lab = np.arange(nz)
+        k = R.cls >= 0
+        while True:
+            new = lab.copy()
+            np.minimum.at(new, A, lab[B])
+            low = np.full(R.ncls, nz)
+            np.minimum.at(low, R.cls[k], new[k])             # a class stays in one group
+            new[k] = low[R.cls[k]]
+            new = new[new]
+            if (new == lab).all():
+                break
+            lab = new
+        order = np.argsort(lab, kind="stable")
+        _, first, cnt = np.unique(lab[order], return_index=True, return_counts=True)
+        pos, grp, s.hgroups = np.zeros(nz, int), np.zeros(nz, int), []
+        for z in np.unique(cnt):
+            ix = order[first[cnt == z][:, None] + np.arange(z)]
+            pos[ix], grp[:] = np.arange(z), -1
+            grp[ix] = np.arange(len(ix))[:, None]
+            g = grp[A] >= 0
+            H = np.bincount((grp[A[g]] * z + pos[A[g]]) * z + pos[B[g]], C[g], len(ix) * z * z).reshape(-1, z, z)
+            h = np.linalg.inv(H + 1e-5 * np.eye(z))
+            for k in range(z):                               # minimum on the subspace sum_class cc z = 0, class by class
+                c = np.where(R.cls[ix] == R.cls[ix[:, k]][:, None], R.cc[ix], 0) * (R.cls[ix[:, k]] >= 0)[:, None]
+                c[(np.where(c > 0, np.arange(z), z).min(1) != k)] = 0
+                hc = (h @ c[:, :, None])[:, :, 0]
+                d = (c * hc).sum(1)
+                h = h - hc[:, :, None] * hc[:, None, :] / np.where(d > 0, d, 1)[:, None, None]
+            s.hgroups.append((ix, h))
+
+    def hz(s, b):
+        out = np.empty_like(b)
+        for ix, h in s.hgroups:
+            out[ix] = h @ b[ix] if b.ndim == 2 else (h @ b[ix][:, :, None])[:, :, 0]
+        return out
+
+    def rows(s, x, z):
+        """E v"""
+        y = np.bincount(s.r, s.c * z[s.v], s.ne)
+        y[:s.nx] += s.Ex @ x
+        return y
+
+    def step(s, mu):
+        """H^-1 E^T mu"""
+        return mu[:s.nx] @ s.Rx, s.hz(np.bincount(s.v, s.c * mu[s.r], s.R.nz))
+
+    def hw(s, b):
+        return s.h1 * b + s.h2 * b[s.part]
+
+    def hx(s, b):
+        m = s.R.lat.m
+        t = s.hw(b[:m])
+        n = s.Sn @ (b[m:] - s.HWn @ t)
+        return np.concatenate([t - n @ s.RWn, n])
+
+    def bases(s):
+        """symmetry-adapted bases of the 64 x 64 blocks (exchange of the pair, reflections that keep K)"""
+        lat, a = s.R.lat, s.R.lat.a
+        groups = {}
+        for iK, K in enumerate(lat.reps):
+            for ty in range(4):
+                gens = [lat.sub[K, a]] if ty < 2 else []
+                for g in lat.ops[1:]:
+                    if g[K] == K and (g[g] == a).all() and all((g[h] == h[g]).all() for h in gens):
+                        gens.append(g)
+                grp, keep = [a], []
+                for g in gens:
+                    if not any((g == h).all() for h in grp):
+                        grp, keep = grp + [g[h] for h in grp], keep + [g]
+                for ch in itertools.product((1, -1), repeat=len(keep)):
+                    X = np.eye(lat.V)
+                    for g, c in zip(keep, ch):
+                        X = X + c * X[g]
+                    col, seen = [], set()
+                    for t in X.T:
+                        q = np.flatnonzero(t)
+                        if len(q) and q[0] not in seen:
+                            seen |= set(q.tolist())
+                            col.append(t / np.sqrt(t @ t))
+                    if col:
+                        groups.setdefault(len(col), []).append((ty * lat.nn + iK, np.array(col).T))
+        s.groups = [(np.array([q[0] for q in g]), np.array([q[1] for q in g])) for g in groups.values()]
+
+    def local_bases(s):
+        """unitary U with U* F U real and block diagonal for the local blocks: reflections that keep K, and inversion with complex conjugation"""
+        lat, R = s.R.lat, s.R
+        inv = lat.sub[0]
+        s.lgroups = {}
+        for fam, lst in ((0, [None] + R.prs), (2, R.tri)):
+            no, pos = len(lst), {q: i for i, q in enumerate(lst)}
+            for iK, K in enumerate(lat.reps):
+                def rep(g, ph):
+                    D = np.zeros((no, no), complex)
+                    for i, q in enumerate(lst):
+                        t = q and (int(g[q[0]]), int(g[q[1]]))
+                        if t in pos:
+                            D[pos[t], i] = 1
+                        else:
+                            D[pos[int(lat.sub[t[0], t[1]]), int(lat.sub[0, t[1]])], i] = -ph[t[1]].conj()
+                    return D
+                keep, seen = [], [lat.a]
+                for g in lat.ops[1:]:
+                    if g[K] == K and (g[g] == lat.a).all() and all((g[h] == h[g]).all() for h in seen) and not any((g == h).all() for h in seen):
+                        keep.append(rep(g, lat.phase[K]))
+                        seen += [g[h] for h in seen]
+                D = rep(inv, lat.phase[K].conj()).conj().T
+                for ch in itertools.product((1, -1), repeat=len(keep)):
+                    Q = np.eye(no, dtype=complex)
+                    for g, c in zip(keep, ch):
+                        Q = (Q + c * g @ Q) / 2
+                    T = D @ Q.conj()
+                    C = np.concatenate([Q + T, 1j * (Q - T)], 1)
+                    w, u = np.linalg.eigh((C.conj().T @ C).real)
+                    k = w > 1e-9
+                    if k.any():
+                        U = C @ (u[:, k] / np.sqrt(w[k]))
+                        s.lgroups.setdefault((fam, U.shape[1]), []).append((iK, U))
+        s.lgroups = [(fam + d, np.array([q[0] for q in g]), np.array([q[1] for q in g])) for (fam, _), g in s.lgroups.items() for d in (0, 1)]
+        s.lw = [lat.wt[ids][:, None, None] for _, ids, _ in s.lgroups]
+
+    def reduce(s, F):
+        return [(np.swapaxes(U.conj(), 1, 2) @ (F[fam][ids] @ U)).real for fam, ids, U in s.lgroups]
+
+    def expand(s, B):
+        F = [np.zeros((s.R.lat.nn, no, no), complex) for no in s.R.no]
+        for (fam, ids, U), b in zip(s.lgroups, B):
+            for k, q in zip(ids, (U @ b) @ np.swapaxes(U.conj(), 1, 2)):
+                F[fam][k] += q
+        return F
+
+    @staticmethod
+    def positive(h, low=0.0):
+        w, e = np.linalg.eigh((h + np.swapaxes(h, 1, 2)) / 2)
+        return (e * np.maximum(w, low)[:, None, :]) @ np.swapaxes(e, 1, 2)
+
+    def positive_big(s, H, low=0.0):
+        out = np.zeros_like(H)
+        for ids, u in s.groups:
+            for k, q in zip(ids, u @ s.positive(np.swapaxes(u, 1, 2) @ H[ids] @ u, low) @ np.swapaxes(u, 1, 2)):
+                out[k] += q
+        return out
+
+    def run(s, iterations, rho=0.01, log=None):
+        R, lat, m, mx = s.R, s.R.lat, s.R.lat.m, s.R.mx
+        Z, Y, FZ, FY = 0 * s.C, 0 * s.C, [0 * q for q in s.LC], [0 * q for q in s.LC]
+        for it in range(1, iterations + 1):
+            tx = s.hx(lat.adjoint(Z - Y - s.C) - R.c / rho)
+            tz = s.hz(s.gam * R.local_adjoint(s.expand([z - y - c for z, y, c in zip(FZ, FY, s.LC)])))
+            dx, dz = s.step(s.Si @ (s.rows(tx, tz) - s.f))
+            x, z = tx - dx, tz - dz
+            B = lat.blocks(x[:m], x[m:])
+            H = 1.6 * B - .6 * Z + Y
+            Zn = s.positive_big(H)
+            du, pr = (s.q4 * (Zn - Z) ** 2).sum(), (s.q4 * (B - Zn) ** 2).sum()
+            Z, Y = Zn, H - Zn
+            for i, F in enumerate(s.reduce(R.local(z))):
+                H = 1.6 * F - .6 * FZ[i] + FY[i]
+                Fn = s.positive(H)
+                du, pr = du + s.gam * (s.lw[i] * (Fn - FZ[i]) ** 2).sum(), pr + s.gam * (s.lw[i] * (F - Fn) ** 2).sum()
+                FZ[i], FY[i] = Fn, H - Fn
+            if it % 25 == 0 and it <= 1300:                  # balance the primal and the dual residual, then smaller steps
+                pr, du = rho * math.sqrt(pr), rho * math.sqrt(du)
+                f = 1.4 if pr > 4 * du else 1 / 1.4 if du > 4 * pr else 1
+                if it > 700:
+                    f = 1 / 1.4 if it % 100 == 0 else 1
+                rho, Y, FY = rho * f, Y / f, [y / f for y in FY]
+            if log and it % 500 == 0:
+                log("iteration %d: energy per site %.6f (approximate)" % (it, R.c @ x))
+        return -rho * Y, [-rho * s.gam * y for y in FY]
+
+    def certificate(s, X, F, stops=(3, 6, 10, 15, 22)):
+        """moves the multipliers onto the dual equations and back into the cone a few times; yields candidates on the dual equations"""
+        R, lat, m = s.R, s.R.lat, s.R.lat.m
+        herm = lambda q: (q + np.swapaxes(q.conj(), 1, 2)) / 2
+        for k in range(max(stops) + 1):
+            tx, tz = s.hx(R.c - lat.adjoint(X)), -s.hz(R.local_adjoint(s.expand(F)))
+            mu = -s.Si @ s.rows(tx, tz)
+            dx, dz = s.step(mu)
+            x, z = tx + dx, tz + dz
+            X = X + lat.blocks(x[:m], x[m:], 0.0)
+            F = [p + s.gam * q for p, q in zip(F, s.reduce(R.local(z, 0.0)))]
+            if k in stops:
+                yield herm(X), [herm(q) for q in s.expand(F)], mu * s.scale
+            X, F = s.positive_big(X, 1e-8), [s.positive(q, 1e-8) for q in F]
+
+
+# ---------------------------------------------------------------- lower bound: rigorous evaluation of the certificate
+def negative_part(X):
+    """delta with X >= -delta for a stack of Hermitian float matrices: X - u diag(w) u* is small and u diag(w) u* >= 0 for any u, w >= 0"""
+    w, u = np.linalg.eigh(X)
+    w = np.maximum(w, 0)
+    uh = np.swapaxes(u.conj(), 1, 2)
+    D = X - (u * w[:, None, :]) @ uh
+    au = np.abs(u)
+    E = (au * w[:, None, :]) @ np.swapaxes(au, 1, 2) + np.abs(X)
+    norm = lambda q: np.sqrt((np.abs(q) ** 2).sum((1, 2)))
+    return (norm(D) + 4 * G1 * norm(E)) * (1 + 1e-9)
+
+
+def certified_lower(R, X, F, mu, log=None):
+    """c.v = <X, B(v)> + <F, B'(v)> - <X, C> - <F, C'> - mu.f + r.v for every feasible v, with r = c - B*(X) - B'*(F) + mu.E"""
+    lat, G = R.lat, 4 * G2
+    m, nn, V, wt = lat.m, lat.nn, lat.V, lat.wt
+    n2 = R.N / 2
+    C, LC = lat.blocks(np.zeros(m), np.zeros(nn)), R.local(np.zeros(R.nz))
+    q4 = np.tile(wt, 4)
+    main = -(q4[:, None, None] * X * C).sum() - mu @ R.f
+    size = (q4[:, None, None] * np.abs(X * C)).sum() + np.abs(mu) @ np.abs(R.f)
+    for f, c, b, (i, j), q in zip(F, LC, R.B, R.tr, R.mult):
+        main -= (wt[:, None, None] * (f * c.conj()).real).sum()
+        size += (wt[:, None] * np.abs(f[:, i, j]) * q * np.abs(b[1][b[5]]).reshape(-1, V).sum(1)).sum()          # sum over R of |constants|
+    # positivity: <X, B> >= -delta tr B ; traces: sum n n', sum (1-n)(1-n'), sum over both spins of n, sum of n
+    tr = np.repeat([n2, V - n2, 2 * n2, n2], nn)
+    loss = (q4 * tr * negative_part(X)).sum()
+    for f, o in zip(F, (R.norms[0], R.norms[0], R.norms[1], R.norms[1])):
+        loss += negative_part(f).max() * V * o               # sum over all K of tr B'_K = V sum_mu <O+_mu O_mu>
+    # residual, with |W| <= 1, n <= 1, |E_n| <= 2^n
+    amu = np.abs(mu)
+    rx = R.c - lat.adjoint(X) + mu[:R.nx] @ R.Ex
+    ex = np.abs(R.c) + lat.adjoint(np.abs(X), 1.0) + amu[:R.nx] @ np.abs(R.Ex)
+    r, v, c = R.Ez
+    rz = np.bincount(v, mu[r] * c, R.nz) - R.local_adjoint(F)
+    ez = np.bincount(v, amu[r] * np.abs(c), R.nz) + R.local_adjoint(F, True)
+    k = R.cls >= 0                                           # any multiple of the relation sum_class cc z = 0 may be added
+    nu = np.bincount(R.cls[k], R.cc[k] * rz[k], R.ncls) / np.bincount(R.cls[k], R.cc[k] ** 2, R.ncls)
+    rz[k] -= R.cc[k] * nu[R.cls[k]]
+    ez[k] += 2 * R.cc[k] * np.abs(nu[R.cls[k]])
+    bz = np.concatenate([np.full(len(R.codes[n][0]), 2.0 ** n) for n in (1, 2, 3)])
+    res = (np.abs(rx) + G * ex).sum() + bz @ (np.abs(rz) + G * ez)
+    err = G * size + G * amu[R.link].sum() * 16 * V + 1e-12   # rounding of the constants; of the link rows; of cos k in the energy
+    if log:
+        log("dual value %.8f, loss from positivity %.1e, residual %.1e, rounding %.1e" % (main, loss, res, err))
+    return main - (loss + res + err) * (1 + 1e-9)
+
+
+def lower(L, U, N, extra, iterations, log=None):
+    R = Relaxation(L, U, N, extra)
+    if log:
+        log("lower bound: %d + %d variables, %d equalities, local blocks %s" % (R.mx, R.nz, len(R.f), R.no))
+    S = Solver(R)
+    return max(certified_lower(R, X, F, mu, log) for X, F, mu in S.certificate(*S.run(iterations, 0.03, log)))
+
+
+
+import numpy as np, math, time, json, resource
+from fractions import Fraction as F
+from pathlib import Path
+Q=1<<44;Z=1<<50;SQ=math.isqrt(Z*Z//2);GQ=1<<38;DGRAM=GQ*GQ
+assert 2*SQ*SQ<=Z*Z<2*(SQ+1)**2
+CA=np.array([1,0,0,0,-1,0,0,0],np.int64)
+CB=np.array([0,1,0,-1,0,-1,0,1],np.int64)
+SA=np.roll(CA,2);SB=np.roll(CB,2)
+# sin(x)=cos(x-pi/2), np.roll by 2.
+assert SA.tolist()==[0,0,1,0,0,0,-1,0]
+
+def maxabs(a):return int(np.max(np.abs(a),initial=0))
+def as_int(a):
+ a=np.asarray(a);assert np.all(np.isfinite(a)) and np.all(a==np.rint(a)) and maxabs(a)<2**53
+ return a.astype(np.int64)
+def quant(a):return as_int(np.rint(a*Q))
+def mul_checked(a,b):
+ assert maxabs(a)*maxabs(b)<2**63
+ return a*b
+def bin_int(idx,val,n):
+ i=np.ravel(idx);v=np.ravel(val);assert len(i)==len(v) and np.min(i,initial=0)>=0 and np.max(i,initial=0)<n
+ count=np.bincount(i,minlength=n);assert maxabs(v)*maxabs(count)<2**63
+ out=np.zeros(n,dtype=np.int64);np.add.at(out,i,v);return out
+def mat_int(a,b):
+ assert a.shape[-1]==b.shape[-2] and maxabs(a)*maxabs(b)*a.shape[-1]<2**63
+ return a@b
+def dot_py(a,b):return sum(int(x)*int(y) for x,y in zip(np.ravel(a),np.ravel(b)))
+def sum_py(a):return sum(map(int,np.ravel(a)))
+def to_obj(a):return a.astype(object)
+
+def exact_relaxation():
+ # Multiply every spin-function coefficient by their common exact denominator 24.
+ # Original spin_tables checked the rational G W G identity. Recover its small rational values exactly.
+ tab={}
+ for n in (1,2,3):
+  P=list(orig.itertools.permutations(range(n)));mul=lambda p,q:tuple(p[i] for i in q);inv=lambda p:tuple(sorted(range(n),key=lambda i:p[i]))
+  G=[[2**orig.cycles(mul(inv(p),q)) for q in P] for p in P];W=[[F(float(v)).limit_denominator(1000) for v in row] for row in np.linalg.pinv(np.array(G,float),rcond=1e-10)];Rng=range(len(P))
+  GW=[[sum(G[i][k]*W[k][j] for k in Rng) for j in Rng] for i in Rng]
+  assert all(sum(GW[i][k]*G[k][j] for k in Rng)==G[i][j] for i in Rng for j in Rng)
+  for sc in orig.itertools.product((0,1),repeat=n):
+   for sa in orig.itertools.product((0,1),repeat=n):
+    d=[all(sa[p[k]]==sc[k] for k in range(n)) for p in P];coef=[(-1)**(n-orig.cycles(p))*sum(W[i][j] for j in Rng if d[j])*24 for i,p in enumerate(P)]
+    assert all(v.denominator==1 for v in coef);tab[sc,sa]=[(list(p),int(v)) for p,v in zip(P,coef) if v]
+    assert tab[sc,sa]==[(p,int(F(v).limit_denominator(24)*24)) for p,v in orig.Linear.tables[sc,sa]]
+ orig.Linear.tables=tab
+ string=orig.Linear.string
+ def scaled_string(self,row,coef,st,sites):
+  j=len(self.t);string(self,row,coef,st,sites)
+  for k in range(j,len(self.t)):
+   r,c,code,n=self.t[k];c=as_int(c)*(24 if n==0 else 1);self.t[k]=(r,c,code,n)
+   assert maxabs(c)*len(c)<2**50
+ orig.Linear.string=scaled_string
+ # local operators' coefficients and U are integers. Every float bincount/add-at in constructor
+ # combines only integer-scaled coeffs. Bound total absolute terms for each operator family.
+ oldmoment=orig.moment
+ def checked_moment(*a,**kw):
+  out=oldmoment(*a,**kw)
+  assert sum(maxabs(t[1])*len(t[1]) for t in out.t)<2**53
+  return out
+ orig.moment=checked_moment
+ far=[(x,y) for x in range(-2,3) for y in range(-2,3) if 2<=x*x+y*y<=5]
+ extra=[p for d in far for p in ((d,d),((0,0),d),(d,(0,0)))]
+ nb=[(1,0),(-1,0),(0,1),(0,-1)]
+ extra += [(a,b) for a,b in orig.itertools.permutations(nb,2)]
+ R=orig.Relaxation(8,8.,56,extra)
+ assert R.mx==9195 and R.nz>=23021 and len(R.f)>=702 and R.no[0]==74 and R.no[1]==74 and R.no[2]>=20 and R.no[3]>=20
+ # Constructor's equation-of-motion integer sums are also exact (<125 rows * 4 operators * 5 terms * max spin coefficient).
+ for b in R.B:as_int(b[1]);as_int(b[4])
+ as_int(R.Ez[2]);as_int(R.f)
+ return R
+
+def project_psd_bound(xr,xi):
+ # Explicit dyadic Gram factor, chosen numerically but checked by exact residual.
+ a=(xr.astype(float)+1j*xi.astype(float))/Q
+ if not np.any(xi):a=a.real
+ assert np.array_equal(xr,xr.T) and np.array_equal(xi,-xi.T)
+ w,V=np.linalg.eigh(a);B=V*np.sqrt(np.maximum(w,0))[None,:]
+ R=as_int(np.rint(B.real*GQ));I=as_int(np.rint(B.imag*GQ))
+ # Exact dot product bounds (Cauchy-Schwarz of integer rows); all partial sums fit.
+ norms=[sum(int(x)**2+int(y)**2 for x,y in zip(r,i)) for r,i in zip(R,I)];assert max(norms)<2**100
+ R=R.astype(object);I=I.astype(object)
+ GR=R@R.T+I@I.T;GI=I@R.T-R@I.T
+ fac=DGRAM//Q;assert DGRAM%Q==0
+ d2=0
+ for x,y,p,q in zip(xr.flat,xi.flat,GR.flat,GI.flat):
+  d2+=(int(x)*fac-int(p))**2+(int(y)*fac-int(q))**2
+ d=math.isqrt(d2);d+=d*d<d2
+ return F(d,DGRAM)
+
+def lower_eval(R,witness):
+ X=quant(witness['X']);FR=[quant(witness[f'F{i}'].real) for i in range(4)];FI=[quant(witness[f'F{i}'].imag) for i in range(4)];mu=quant(witness['mu']);lat=R.lat;V=lat.V;m=lat.m;nn=lat.nn;D=V*V;wt=as_int(lat.wt)
+ assert X.shape==(4*nn,V,V) and np.array_equal(X,np.swapaxes(X,1,2))
+ assert all(a.shape==(nn,no,no) for a,no in zip(FR,R.no))
+ a=lat.a;ph=(lat.x[:,None]*lat.x+lat.y[:,None]*lat.y)%8;pha=CA[ph[lat.reps]];phb=CB[ph[lat.reps]];spha=SA[ph[lat.reps]];sphb=SB[ph[lat.reps]]
+ # Global momentum P,Q,G and energy coefficients, integers / D.
+ P,Qm,S,T=[mul_checked(v,wt[:,None,None]) for v in X.reshape(4,nn,V,V)]
+ aw=to_obj(bin_int(lat.P,P+Qm,m))+to_obj(bin_int(lat.Gd,2*S,m))-to_obj(bin_int(lat.Gx,S+T,m))
+ qd=Qm[:,a,a];gd=(S+T)[:,a,a]
+ an=-to_obj(bin_int(lat.d1,qd,nn))-to_obj(bin_int(lat.d2,qd,nn))+to_obj(bin_int(lat.dg,gd,nn))
+ adj=np.concatenate([aw,an]);ea=np.r_[8*as_int(lat.cnt),-4*V*bin_int(lat.nidx,CA[lat.x]+CA[lat.y],nn)]
+ eb=np.r_[np.zeros(m,np.int64),-4*V*bin_int(lat.nidx,CB[lat.x]+CB[lat.y],nn)]
+ rxA=to_obj(ea)*Q-adj*D;rxB=to_obj(eb)*Q
+ # Rebuild equality coefficients exactly in Q(sqrt(2)/2). Fourier exponents are integer residues mod 8.
+ idx=lat.idx.ravel();K,k,kp=(v.ravel() for v in np.meshgrid(a,a,a,indexing='ij'));Kk=lat.sub[K,k];Kp=lat.sub[K,kp]
+ row=0
+ for j,k0 in enumerate(lat.reps):
+  xa=2*bin_int(lat.idx[lat.add[k0],k0,k0],np.ones(V,np.int64),R.mx)-bin_int(lat.idx[lat.add[k0],k0,a],np.ones(V,np.int64),R.mx);xa[m+j]=-55
+  rxA+=to_obj(xa)*(int(mu[row])*D);row+=1
+ rxA[m:]+=to_obj(2*wt)*(int(mu[row])*D);row+=1
+ for c in R.codes[1][0]:
+  rxA[m:]+=to_obj(bin_int(lat.nidx,CA[ph[:,c]],nn))*(int(mu[row])*2*V)
+  rxB[m:]+=to_obj(bin_int(lat.nidx,CB[ph[:,c]],nn))*(int(mu[row])*2*V);row+=1
+ for c in R.codes[2][0]:
+  j1,i2,j2=c//(V*V),c%(V*V)//V,c%V
+  v1=(-ph[Kk,i2]+ph[Kp,j2]+ph[kp,j1])%8;v2=(-ph[Kk,i2]+ph[Kp,j1]+ph[kp,j2])%8
+  rxA[:m]+=to_obj(bin_int(idx,2*CA[v1]-CA[v2],m))*(2*int(mu[row]))
+  rxB[:m]+=to_obj(bin_int(idx,2*CB[v1]-CB[v2],m))*(2*int(mu[row]));row+=1
+ assert row==R.nx
+ # Constant term, scaled Q*24. R.f before link equations is unscaled; EOM is already *24.
+ f=as_int(R.f);f[:R.nx]*=24
+ mainA=-24*sum_py(Qm[:,a,a])-dot_py(mu,f);mainB=0
+ r,v,c=R.Ez;c=as_int(c);c[r<R.nx]*=24
+ rzA=to_obj(bin_int(v,mul_checked(mu[r],c),R.nz));rzB=np.zeros(R.nz,dtype=object)
+ for (nt,c0,r,v,co,rows),(i,j),q,fr,fi in zip(R.B,R.tr,R.mult,FR,FI):
+  mlt=wt[:,None]*as_int(q)[None,:];yr=mul_checked(fr[:,i,j],mlt);yi=mul_checked(fi[:,i,j],mlt)
+  for component,pa,ps in [(0,pha,spha),(1,phb,sphb)]:
+   d=mat_int(yr.T,pa)+mat_int(yi.T,ps)
+   merged=bin_int(rows,d.ravel(),len(c0));const=dot_py(as_int(c0),merged)
+   adj=to_obj(bin_int(v,mul_checked(as_int(co),merged[r]),R.nz))
+   if component==0:mainA-=const;rzA-=adj
+   else:mainB-=const;rzB-=adj
+ # Bound exact residual in radical field by enclosing t=sqrt(1/2) in [SQ/Z,(SQ+1)/Z].
+ denomX=Q*D*Z;denomZ=Q*24*Z
+ rx=[int(x)*Z+int(y)*SQ for x,y in zip(rxA,rxB)];resX=F(sum(abs(x)+abs(int(y)) for x,y in zip(rx,rxB)),denomX)
+ rz=[int(x)*Z+int(y)*SQ for x,y in zip(rzA,rzB)];bz=np.concatenate([np.full(len(R.codes[n][0]),2**n) for n in (1,2,3)]).astype(np.int64)
+ # Any exact multiple of Pauli relation is legal. Weighted median minimizes L1 residual on each class.
+ outside=np.flatnonzero(R.cls<0);resZ=F(sum(int(bz[k])*abs(rz[k]) for k in outside))
+ # Each class consists only of E3 variables; all have same bz=8.
+ groups={}
+ for k in np.flatnonzero(R.cls>=0):groups.setdefault(int(R.cls[k]),[]).append(int(k))
+ for group in groups.values():
+  assert all(bz[k]==8 for k in group)
+  pairs=sorted((F(rz[k],int(R.cc[k])),int(R.cc[k])) for k in group);tot=sum(w for x,w in pairs);s=0
+  for med,w in pairs:
+   s+=w
+   if 2*s>=tot:break
+  resZ+=sum(8*abs(F(rz[k])-int(R.cc[k])*med) for k in group)
+ resZ+=sum(int(bz[k])*abs(int(rzB[k])) for k in range(R.nz));resZ/=denomZ
+ main=F(mainA*Z+mainB*SQ-abs(mainB),denomZ)
+ # PSD losses by exact Frobenius residual bounds; trace bounds from spin-normalized P/Q/G and local operator norms.
+ loss=F(0)
+ for k,x in enumerate(X):
+  delta=project_psd_bound(x,np.zeros_like(x));loss+=int(wt[k%nn])*[28,36,56,28][k//nn]*delta
+ for fr,fi,o in zip(FR,FI,[R.norms[0],R.norms[0],R.norms[1],R.norms[1]]):
+  delta=max(project_psd_bound(x,y) for x,y in zip(fr,fi));loss+=V*int(o)*delta
+ lo=main-resX-resZ-loss
+ out={'lower':str(lo),'decimal':str(F((lo*10**6).__floor__(),10**6)),'main':str(main),'resX':str(resX),'resZ':str(resZ),'psd_loss':str(loss),'Q':Q,'root_floor':SQ,'root_den':Z}
+ return lo
+
+
+# Independent certificate uses its module namespace as orig, retaining attributed helpers.
+orig=sys.modules[__name__]
+
+def improved_lower():
+    far=[(x,y) for x in range(-2,3) for y in range(-2,3) if 2<=x*x+y*y<=5]
+    extra=[p for d in far for p in ((d,d),((0,0),d),(d,(0,0)))]
+    nb=[(1,0),(-1,0),(0,1),(0,-1)]
+    extra += [(a,b) for a,b in itertools.permutations(nb,2)]
+    model=Relaxation(8,8.0,56,extra)
+    assert model.no==[74,74,32,32] and model.nz==43104 and len(model.f)==942
+    solver=Solver(model)
+    best=-1e10;witness=None
+    for X,Fm,mu in solver.certificate(*solver.run(2500,0.03)):
+        # This float calculation merely selects a candidate. It is not the bound used.
+        val=certified_lower(model,X,Fm,mu)
+        if val>best:
+            best=val;witness=dict(X=X,mu=mu,**{f'F{i}':f for i,f in enumerate(Fm)})
+    assert witness is not None
+    del model,solver,X,Fm,mu
+    import gc;gc.collect()
+    exact_model=exact_relaxation()
+    lo=lower_eval(exact_model,witness)
+    scale=10**6
+    return Fraction((lo*scale).__floor__(),scale)
+
+if __name__=='__main__':
+    # Evaluate upper before building the larger relaxation, keeping peak memory bounded.
+    hi=upper_bound()
+    lo=improved_lower()
+    assert lo>=Fraction(-33891,40000), str(lo)
+    print(json.dumps({"interval":[str(lo),str(hi)]}))
