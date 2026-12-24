@@ -132,12 +132,26 @@ def geometry():
     U=[int(x==1)+int(y==1) for x,y in pos]
     return E,U
 def coefficients():
-    q=100000;p=np.array([172124,63938,238882,572126,1555968,53544,109636,345726],dtype=np.int64)
+    q=100000;p=np.array([172406, 63797, 248041, 568986, 1531892, -10623, 176267, 405418, 6865, -4979, -25284, 2350, -5100, -2758, 5105, -1553, 25750, 35913, 11076],dtype=np.int64)
     assert 4*p[0]+8*p[1]==12*q and 4*p[2]+4*p[3]+p[4]==48*q
-    return p,-1453800,q
+    return p,-1509650,q
+
+def gauges():
+ # Three D4-related displacements with two inequivalent orbits each.
+ out=[]
+ for i,j in combinations(range(9),2):
+  dx,dy=sorted(abs(a-b) for a,b in zip(pos[i],pos[j]));
+  if (dx,dy)==(0,1):k,g=0,2 if 4 in (i,j) else -1
+  elif (dx,dy)==(1,1):k,g=1,1 if 4 in (i,j) else -1
+  elif (dx,dy)==(0,2):k,g=2,-2 if (sum(v==1 for v in pos[i])==1 and sum(v==1 for v in pos[j])==1) else 1
+  else:continue
+  out.append((i,j,k,g))
+ assert [sum(g for i,j,k0,g in out if k0==k) for k in range(3)]==[0,0,0]
+ return out
+
 
 def sector_coo(ne,p,c):
-    E,U=geometry();b=basis(ne);idx={s:i for i,s in enumerate(b)};n=len(b)
+    E,U=geometry();G=gauges();b=basis(ne);idx={s:i for i,s in enumerate(b)};n=len(b)
     rows=[];cols=[];vals=[]
     def add(i,j,v):
         if v:rows.append(i);cols.append(j);vals.append(int(v))
@@ -146,11 +160,23 @@ def sector_coo(ne,p,c):
         for i,t in enumerate(U):
             ni=(a>>i)&1;mi=(d>>i)&1
             z+=int(p[2+t])*ni*mi-int(p[5+t])*(ni+mi)
+        for i,j,t,g in G:
+            ni=(a>>i)&1;nj=(a>>j)&1;mi=(d>>i)&1;mj=(d>>j)&1
+            z+=int(p[8+t])*g*(ni+mi)*(nj+mj)+int(p[11+t])*g*(ni-mi)*(nj-mj)
         add(k,k,z)
         for i,j,t in E:
             mm=(1<<i)|(1<<j);between=((1<<j)-1)^((1<<(i+1))-1)
             if ((a>>i)^(a>>j))&1:add(idx[(a^mm,d)],k,-int(p[t])*(-1)**(a&between).bit_count())
             if ((d>>i)^(d>>j))&1:add(idx[(a,d^mm)],k,-int(p[t])*(-1)**(d&between).bit_count())
+        for i,j,t,g in G:
+            ni=(a>>i)&1;nj=(a>>j)&1;mi=(d>>i)&1;mj=(d>>j)&1
+            mm=(1<<i)|(1<<j);between=((1<<j)-1)^((1<<(i+1))-1);asgn=(-1)**(a&between).bit_count();dsgn=(-1)**(d&between).bit_count()
+            if ni!=nj and mi!=mj:
+                if ni==mj and nj==mi:add(idx[(a^mm,d^mm)],k,-2*g*int(p[11+t])*asgn*dsgn)
+                if ni==mi and nj==mj:add(idx[(a^mm,d^mm)],k,g*int(p[16+t])*asgn*dsgn)
+            if t>0:
+                if ni!=nj:add(idx[(a^mm,d)],k,-g*int(p[13+t])*asgn)
+                if mi!=mj:add(idx[(a,d^mm)],k,-g*int(p[13+t])*dsgn)
     r=np.array(rows,dtype=np.int64);s=np.array(cols,dtype=np.int64);v=np.array(vals,dtype=np.int64)
     assert max(n*n,len(v))<2**63 and int(np.max(np.abs(v)))*len(v)<2**63
     keys=r*n+s;sort=np.argsort(keys);r=r[sort];s=s[sort];v=v[sort];keys=keys[sort]
@@ -270,10 +296,15 @@ def coverage(L=8,M=8):
     assert cov=={k:6*q for k in G}
     assert uc=={v:48*q for v in product(range(L),range(M))}
     assert mc=={v:int(4*p[5]+4*p[6]+p[7]) for v in product(range(L),range(M))}
+    gc=Counter()
+    for x,y in product(range(L),range(M)):
+        sites=[((x+i)%L,(y+j)%M) for i,j in pos]
+        for i,j,t,g in gauges():gc[(t,*sorted((sites[i],sites[j])))]+=g
+    assert gc and all(v==0 for v in gc.values())
 
 if __name__=="__main__":
     coverage()
     low=cert()
-    assert low == Fraction(-2320639,2400000)
+    assert low == Fraction(-2300621,2400000)
     high=upper_bound()
     print(json.dumps({"interval":[str(low),str(high)]}))

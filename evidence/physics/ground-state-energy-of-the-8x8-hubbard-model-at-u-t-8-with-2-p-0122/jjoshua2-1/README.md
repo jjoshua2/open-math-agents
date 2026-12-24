@@ -1,22 +1,29 @@
-# Improved certified interval for 8×8 Hubbard
+# Improved two-sided certified interval for 8×8 Hubbard
 
-We certify **−2320639/2400000 ≤ E0/64 ≤ −160913/250000**, i.e. [−0.9669329166666667,−0.643652]. The width is 3879371/12000000 ≈ 0.3232809167, 40.35% narrower than our previous initial certificate's width 0.542003857 and 16.87% narrower than the intermediate 2×4 certificate of width 0.388892. Both endpoints improve independently. The target width 0.001 remains open. All witness data is embedded in run.py; it prints one JSON line containing rational endpoints. Python 3.12 and NumPy are required; no external assets, network, random selection or stochastic sampling.
+**−2300621/2400000 ≤ E0/64 ≤ −160913/250000**, i.e. [−0.9585920833333333,−0.643652]. Width 0.3149400833333333, smaller than our prior −0.9669329167 lower with identical upper by 0.0083408333/site. The target width 0.001 remains open. Both standalone proofs embedded below use Python and NumPy only, no files or network.
 
-## Rigorous lower bound: weighted 3×3 square clusters
+## Lower bound: gauge-enriched 3×3 open-cluster certificate
 
-For the specified fixed particle sector N_up=N_down=28 on the 8×8 periodic lattice, use all 64 translates of an open 3×3 square. In each square define
+Use 64 translates of an open 3×3 square. Define K=Σ_b w_b T_b+Σ_i U_i n_i↑n_i↓−Σ_i μ_i(n_i↑+n_i↓)+G, where T_b=−Σσ(c†_iσc_jσ+h.c.) and G comprises zero-sum pair operator gauges below. Fixed rational numerators (q=100000):
+- w center-to-edge=172406 (4 bonds), perimeter=63797 (8 bonds).
+- U corner=248041, edge=568986, center=1531892.
+- μ corner=−10623, edge=176267, center=405418.
+- c=−1509650/q.
 
-K = Σ_b w_b T_b + Σ_i U_i n_(i↑) n_(i↓) − Σ_i μ_i(n_(i↑)+n_(i↓)),
+Additional pair gauges use three D4-symmetric classes with signed coefficients g: (0,1) displacement class +2 center-to-edge, −1 perimeter; (1,1) +1 center-to-corner, −1 edge-to-edge diagonal; (0,2) −2 opposite-edge centers, +1 length-2 corner-to-corner. For each class multiply g by the following operator coefficients (units 1/q):
 
-where T_b = −Σ_σ(c†_(iσ)c_(jσ)+h.c.). Assign the following rational numerators with denominator q=100000:
+|Operator / class| (0,1) | (1,1) | (0,2) |
+|---|---:|---:|---:|
+| n_i n_j | 6865 | -4979 | -25284 |
+| 4 S_i·S_j | 2350 | -5100 | -2758 |
+| hopping | 0 | 5105 | -1553 |
+| pair transfer | 25750 | 35913 | 11076 |
 
-* The four center-to-edge bonds have weight 172124, and the eight perimeter bonds 63938.
-* The four corner onsite interactions are 238882, four edge-center interactions 572126, and the center interaction 1555968.
-* The chemical potentials for corner, edge-center and center sites are respectively 53544, 109636, 345726.
+Each `4 S_i·S_j` spin-exchange operator has diagonal `(n_i↑−n_i↓)(n_j↑−n_j↓)` and off-diagonal −2 times the product of two same-spin Fock hopping signs for opposite-direction spin swaps. Pair transfer `P_i† P_j+h.c.` with `P_i=c_i↓ c_i↑` has off-diagonal +1 times that product for simultaneous hops in the same direction. These are spin scalars; all terms preserve total spin and each spin's particle number. Hopping signs count occupied same-spin orbitals strictly between endpoints.
 
-The local inequality K ≥ c I, c=−1453800/100000, is verified constructively below. Each periodic horizontal or vertical bond has total weight 6 across all 64 cluster translates; each site's interaction weight is 48=6×8. Each site's chemical potential sum is m=4μ_corner+4μ_edge+μ_center. These identities are checked exactly with counters on the physical torus. Summing the local inequalities as operators, with no assumed factorization of the global state, gives 6H − m N ≥ 64c. Since N=56, the exact lower bound is (c+(7/8)m)/6=−2320639/2400000.
+The checker counts the contribution of each physical torus pair for each gauge class exactly and finds zero, so all G terms cancel as operators (not a mean-field or state-dependent cancellation). The weighted nearest bonds sum to 6 on each global bond; weight of onsite U sums to 48=6×8 at each site. Chemical-potential sum m=4μ_corner+4μ_edge+μ_center is uniform. Thus 6H−mN=Σ_R K_R. After rigorously verifying K_R≥cI below, the fixed N=56 sector gives E0/64 ≥ (c+(7/8)m)/6=−2300621/2400000.
 
-### Exact positivity of the local inequality
+### Exact positivity checks
 
 The integer matrix M=q(K−cI) is assembled in a spin-separated Fock basis using NumPy integer COO arrays; no SciPy is used. Exact sorted-index lookups check matrix symmetry, uniqueness of entries, and signed-permutation conjugation. Each same-spin hopping sign counts fermions strictly between source and target in the chosen orbital ordering. For each total local electron count 0 through 18 the minimal nonnegative magnetization sector suffices: spin SU(2) symmetry ensures every spin multiplet has a representative with S_z=0 for even particle number or +1/2 for odd. No smaller total-spin restriction is made.
 
@@ -60,3 +67,6 @@ To reproduce standalone: `python run_bilinear.py` (Python 3 and NumPy, no SciPy 
 
 
 **Combined replay:** `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python run.py`; the prior 2×3/2×4 lower and density-only upper scripts are historical controls, not inputs to this combined verifier.
+
+
+Combined replay: `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python run.py`. The upper witness is unchanged from v3; the new lower proof adds rigorously canceling operator gauges and a joint rational weight retune.
