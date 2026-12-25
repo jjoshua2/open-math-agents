@@ -89,6 +89,10 @@ A density error costs at most 3/4 of its trace norm per unit of bond strength, t
   12 digits for the bonds inside a block and between blocks; the same with 18 spins for the bonds to the next plaquettes.
 * The reduced densities of up to ten spins agree to 1e-14 with an older version that computes all blocks and keeps vectors as S, which in turn agreed with a separate program that only uses conservation of S^z (to the 1e-7 of its single precision).
 * The energy of both layers agrees with a separate program (automatic differentiation, compressed densities) that was used for the fits.
+* A separate program, written from this text alone and sharing only the numbers of the strip tensors and the gates, works in ordinary spin states with its own geometry. It agrees on the reduced densities
+  of a random strip (all pairs used, nine and twelve spins) to 1e-15, on the bonds at a seam for edge densities with total spin 1, 2 and 3 instead of singlets (state vectors of 24 spins) to 1e-15, and on the whole energy per
+  site, bond by bond from the definition of the lattice, for strips made of independent random singlets of 16 spins to 14 digits, with the fitted gates and with random ones.
+* The error allowances of `product`, `isometry` and `gate_error` were 3.7 to 1000 times the true errors, found with 80-bit arithmetic and an exact projection of the gates.
 
 ## Assumptions
 
