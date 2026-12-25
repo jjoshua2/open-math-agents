@@ -1,260 +1,705 @@
-#!/usr/bin/env python3
-# Derived from detochenko, LeftToSolve #351723 (a4d2a7df117d039f3d355bc0d44a13fe062a3a2e), Apache-2.0.
-# Modification: half-width radial cells in Theorem A; exact outward claim. See README attribution.
-"""Free energy per electron of the unpolarised uniform electron gas, r_s = 2, k_B T = E_F, thermodynamic limit, Hartree.
+# Strict directed-interval thermal homogeneous electron gas proof.
+# Derived from detochenko #351723 and moussan #357520 under Apache-2.0.
+import json
+def lower_cert():
+    """Directed-interval two-scale Theorem A, exact rational cell data; no NumPy."""
+    from fractions import Fraction as Q
+    from math import factorial
+    import json,time
+    from mpmath import iv
+    iv.dps=55
+    I=iv.mpf; pi=iv.pi; sqrt=iv.sqrt; exp=iv.exp; log=iv.ln
+    def cosh(x):return (exp(x)+exp(-x))/2
+    def v(q):return I(q.numerator)/q.denominator
+    def exact(x,upper=False):
+     s,m,e,bc=x._mpi_[int(upper)];assert s in (0,1) and m>=0 and bc>=0 and (m==0 or m.bit_length()==bc)
+     return Q((-1 if s else 1)*m*(1<<max(e,0)),1<<max(-e,0))
+    def low(x):return exact(x)
+    def high(x):return exact(x,True)
+    def floorq(x,bits=44):return Q(x.numerator*(1<<bits)//x.denominator,1<<bits)
+    def upper(x):return v(high(x))
+    def lower(x):return v(low(x))
+    def need(x):assert x
+    def sabs(a,b):
+     if a>0 and b>0:return min(low(a),low(b))
+     if a<0 and b<0:return min(-high(a),-high(b))
+     return Q(0)
+    def ball(x):
+     if x==0:return I(1)/3
+     return (iv.sin(x)-x*iv.cos(x))/(x**3)
+    def grid(spec):
+     a=Q(0);out=[a]
+     for h,e in spec:
+      h,e=Q(h),Q(e);m=(e-a)/h;assert m.denominator==1
+      out.extend(a+j*h for j in range(1,int(m)+1));a=e
+     return out
+    n=3/(32*pi);T=(3*pi*pi*n)**(I(2)/3)/2;beta=1/T
+    need(T>I('.45') and T<I('.47'))
+    mu=I('.138');R=Q('1.42');gs=Q('.587');gK=Q('.736');d1=Q('.72');d2=Q('.1');eps2=Q('.888')
+    # rigorous trapezoid and tail error bound for these moments (see README)
+    step=Q(1,50);ks=[step*j for j in range(1,700)]
+    f=[1/(1+exp(beta*(v(k)**2/2-mu)))for k in ks]
+    g=[sqrt(q*(1-q))for q in f]
+    wk=[v(step)*v(k)**2/(2*pi*pi)for k in ks]
+    wg=[a*b for a,b in zip(wk,g)];wf=[a*b for a,b in zip(wk,f)]
+    eps=I('1e-40')
+    # Explicit outward checks for the analytic strip/tail bounds in the proof.
+    need((pi*I('.45'))**2/I('.94')-I('.585') > I('1.54'))
+    need(1-exp(-I('1.54'))>I('.78'))
+    need(exp(I('.585'))/I('.78') < 3 and exp(I('.585')/2)/I('.78') < 2)
+    m0=3*exp(5)*6*sqrt(2*pi)
+    need(m0<I(10000))
+    trap=2*m0/(exp(2*pi*I('.5')/v(step))-1)
+    ratio=(1+v(step)/14)**4*exp(-(28*v(step)+v(step)**2)/I('1.88'))
+    need(ratio<1)
+    tail=3*v(step)*14**4*exp(-I(196)/I('1.88'))/(1-ratio)
+    need(trap+tail<eps)
+    
+    m2=[sum(v(k)**2*x for k,x in zip(ks,ww))/3+eps for ww in (wg,wf)]
+    P0=beta/(6*pi*pi)*v(step)*sum(v(k)**4*x for k,x in zip(ks,f))+eps
+    z=grid([('.05','4'),('.10','10')]);q=grid([('.0025','1.5'),('.00625','3'),('.025','12'),('.15','45')])
+    t0=time.time()
+    zs=[z[i+1]-z[i]for i in range(len(z)-1)];qs=[q[i+1]-q[i]for i in range(len(q)-1)]
+    sz=[[],[]]
+    for zz in z:
+     t=v(zz);J=[I(1) if zz==0 else iv.sin(v(k)*t)/(v(k)*t) for k in ks]
+     for i,ww in enumerate([wg,wf]):sz[i].append(sum(x*y for x,y in zip(J,ww))+I([-eps.b,eps.b]))
+    print('s,K edges',len(z),'elapsed',time.time()-t0,flush=True)
+    apoly=[]
+    def z_integral(A,l,u,p):
+     return sum(a*(u**(p+i)-l**(p+i))/(p+i) for i,a in enumerate(A))
+    def average(A,j):
+     return 3*z_integral(A,z[j],z[j+1],3)/(z[j+1]**3-z[j]**3)
+    for i,weight in enumerate([gs,gK]):
+     arr=[]
+     for j,h in enumerate(zs):
+      x,y=sz[i][j],sz[i][j+1]
+      if x>0 and y>0:l,r=low(x),low(y)
+      elif x<0 and y<0:l,r=-high(x),-high(y)
+      else:l=r=Q(0)
+      err=high(v(h*h)*m2[i]/8)
+      p0,p1=floorq(l-err),floorq(r-err)
+      if min(p0,p1)<=0 or (i==1 and z[j]<Q('.2')):
+       arr.append((Q(0),Q(0),Q(0)));continue
+      slope=(p1-p0)/h;intercept=p0-slope*z[j]
+      arr.append(tuple(weight*x for x in [intercept**2,2*intercept*slope,slope*slope]))
+     apoly.append(arr)
+    aS_poly,aK_poly=apoly
+    aS=[average(p,j) for j,p in enumerate(aS_poly)];aK=[average(p,j) for j,p in enumerate(aK_poly)]
+    # Precompute exact interval radial Fourier matrix. Reused both scales, no libm.
+    def shellmatrix(edge,at):
+     return [[ball(v(e*x)) for e in edge]for x in at]
+    def transform(coef,mat,edge,norm):
+     d=[-coef[0]]+[coef[j-1]-coef[j]for j in range(1,len(coef))]+[coef[-1]]
+     wd=[(i,v(dj*edge[i]**3))for i,dj in enumerate(d)if dj and edge[i]]
+     return [norm*sum(a*row[i]for i,a in wd)for row in mat]
+    def shellmass(coef,edge,norm,p):
+     return norm*sum(v(a*(edge[j+1]**p-edge[j]**p))/p for j,a in enumerate(coef))
+    # shared directed sine/cosine entries for polynomial transform, and ball for inverse.
+    Fz=[];SC=[]
+    for x in q:
+     row=[];sr=[]
+     for e in z:
+      if not x or not e:row.append(I(1)/3);sr.append((I(0),I(1)));continue
+      a=v(e*x);si,co=iv.sin(a),iv.cos(a);row.append((si-a*co)/a**3);sr.append((si,co))
+     Fz.append(row);SC.append(sr)
+    Fq=list(zip(*Fz))
+    def poly_mass(poly,edge,p):
+     return sum(z_integral(A,edge[j],edge[j+1],p) for j,A in enumerate(poly))
+    def poly_transform(poly):
+     ds=[tuple(-x for x in poly[0])]+[tuple(x-y for x,y in zip(poly[j-1],poly[j]))for j in range(1,len(poly))]+[poly[-1]]
+     d=[(i,tuple(v(a)for a in A)) for i,A in enumerate(ds) if any(A)]
+     out=[]
+     for x,srow in zip(q,SC):
+      if not x:out.append(4*pi*v(poly_mass(poly,z,3)));continue
+      y=1/v(x);y2=y*y;y3=y2*y;y4=y3*y
+      val=I(0)
+      for j,A in d:
+       r=v(z[j]);si,co=srow[j]
+       S1=-r*co*y+si*y2
+       S2=-r*r*co*y+2*r*si*y2+2*co*y3
+       S3=-r**3*co*y+3*r*r*si*y2+6*r*co*y3-6*si*y4
+       val+=A[0]*S1+A[1]*S2+A[2]*S3
+      out.append(4*pi*y*val)
+     return out
+    def poly_ranges(poly):
+     F=poly_transform(poly);a0=4*pi*v(poly_mass(poly,z,3));curv=4*pi/3*v(poly_mass(poly,z,5))
+     return a0,[(min(low(F[j]),low(F[j+1]))-high(v(h*h)*curv/8),max(high(F[j]),high(F[j+1]))+high(v(h*h)*curv/8))for j,h in enumerate(qs)]
+    s0,S=poly_ranges(aS_poly);k0,K=poly_ranges(aK_poly)
+    def bound_B(s0,S,k0,K):
+     B=[[],[]]
+     for j in range(len(qs)):
+      l,u=S[j];kl,ku=K[j]
+      for k,sg in enumerate([1,-1]):
+       a=max(Q(0),2*(low(s0)+(l if sg==1 else -u)+low(k0)-ku))
+       b=max(a,2*(high(s0)+(u if sg==1 else -l)+high(k0)-kl))
+       B[k].append((a,b))
+     return B
+    B=bound_B(s0,S,k0,K)
+    u=[]
+    for j,h in enumerate(qs):
+     left=3*ball(v(R*q[j]));right=3*ball(v(R*q[j+1]))
+     br=max(Q(0),sabs(left,right)-R*R*h*h/40)
+     u.append(max(Q(0),low(beta*2*pi*v(br*br)/v(q[j+1]**2))))
+    def choose(B,u,delta):
+     C=[[],[]]
+     for k in range(2):
+      for j,(_,b) in enumerate(B[k]):
+       t=u[k][j];c=t/(1+t*b)
+       if b:c=min(c,(1-delta)/b)
+       c=floorq(c);need(c*b<=1-delta and c/(1-c*b)<=t)
+       C[k].append(c)
+     return C
+    C=choose(B,[u,u],d1)
+    dq=[v(q[j+1]**3-q[j]**3)/(6*pi*pi)for j in range(len(qs))]
+    vol=[4*pi/3*v(z[j+1]**3-z[j]**3)for j in range(len(zs))]
+    def determinant(B,C):
+     return sum(dq[j]*log(1-v(C[k][j]*B[k][j][0]))/2 for k in range(2)for j in range(len(qs)))
+    def variances(C):
+     Csum=[a+b for a,b in zip(*C)];Cdiff=[a-b for a,b in zip(*C)]
+     c0=shellmass(Csum,q,1/(2*pi*pi),3)
+     c2=shellmass(Csum,q,1/(2*pi*pi),5)/3
+     Fs=transform(Cdiff,Fq,q,1/(2*pi*pi));Fk=transform(Csum,Fq,q,1/(2*pi*pi))
+     def make(F,sign):
+      if sign==-1:F=[-x for x in F]
+      return [(max(Q(0),low(c0)+min(low(F[j]),low(F[j+1]))-high(v(h*h)*c2/8)),high(c0)+max(high(F[j]),high(F[j+1]))+high(v(h*h)*c2/8))for j,h in enumerate(zs)]
+     return make(Fs,1),make(Fk,-1)
+    sigS,sigK=variances(C)
+    print('first variance ready',len(qs),'elapsed',time.time()-t0,flush=True)
+    det=determinant(B,C)
+    # positive Bessel coefficients including explicit j tail, m>12 tail function.
+    def bessel(va,ga):
+     kap=v(1-d1)/(v(ga*va));t=kap/2
+     need(t<I(1)) # S family with actual variance, not needed for K
+     coeff=[]
+     for m in range(13):
+      p=t**m/factorial(m);s=p
+      for j in range(1,25):
+       p=p*t*t/(j*(j+m));s+=p
+      tail=p*t*t/(25*(25+m))/(1-t*t/(26*(26+m)))
+      # exact infinite coefficient lies in [partial sum lower, partial+tail upper]
+      si=I([s.a,(s+tail).b])
+      coeff.append(si*(1 if m==0 else 2*exp(-m*m*v(va)/(2*v(d1)))))
+     def mtail(strip=Q(0),power=0):
+      # m>=13, cosh(am)<=e^(am); I_m bound with e^(t^2).
+      r=t*exp(v(strip)-27*v(va)/(2*v(d1)))/14
+      if power:r*=v(Q(14,13)**power)
+      need(r<I(1))
+      return upper(2*exp(t*t)*t**13/factorial(13)*exp(-169*v(va)/(2*v(d1))+13*v(strip))*13**power/(1-r))
+     return kap,coeff,mtail
+    # rigorous trapezoid bound for M_K at variance upper.
+    def mk(va):
+     h=Q(1,4);G=Q(15);sd=sqrt(v(va));kap=v(1-d1)/(v(gK*va))
+     val=sum(exp(-v(d1)*v(h*j)**2/2-kap*(1-iv.cos(sd*v(h*j))))for j in range(-60,61))*v(h)/sqrt(2*pi)
+     # strip Im g<=2 bound, absolute normalised integral m0
+     m0=exp(2*v(d1)+kap*(cosh(2*sd)-1))/sqrt(v(d1))
+     terr=2*m0/(exp(4*pi/v(h))-1)
+     a=G+h;tail=2*v(h)*exp(-v(d1*a*a)/2)/(1-exp(-v(d1*(2*a*h+h*h))/2))/sqrt(2*pi)
+     return val+terr+tail
+    termK=I(0);termS=I(0);b2=[];b2poly=[];sdat=[]
+    for j in range(len(zs)):
+     sl,sh=sigK[j]
+     if aK[j] and sl>0:
+      aa=2*pi/sqrt(v(sh));tailmono=2*exp(-v(d1)*aa*aa/2)/(v(d1)*aa*sqrt(2*pi))
+      M=mk(sh)+tailmono;lm=log(M);w=max(high(v(sl)*lm),high(v(sh)*lm))
+     elif aK[j]:
+      # dropping nonpositive cosine gives M<=delta^-1/2 for all sigma.
+      w=high(v(sh)*log(1/sqrt(v(d1))))
+     else:w=Q(0)
+     termK+=vol[j]*2*v(aK[j])/(v(1-d1))*v(w)
+     sl,sh=sigS[j]
+     if not aS[j]:b2.append(Q(0));b2poly.append((Q(0),Q(0),Q(0)));sdat.append(None);continue
+     need(sl>0)
+     kap,co,mtail=bessel(sh,gs);tail=mtail()
+     N0=sum(co)+I([0,tail.b]);Npi=sum((-1)**m*c for m,c in enumerate(co))+I([-tail.b,tail.b])
+     need(Npi>0)
+     base=-log(v(d1))/2-kap+log(v(sh/sl))/2
+     L0=base+log(N0); Lm=max(Q(0),-low(base+log(Npi)))
+     termS+=vol[j]*2*v(aS[j])/(v(1-d1))*(v(sh)*upper(L0)+v(sh-sl)*v(Lm))
+     # b arbitrary nonnegative; take dyadic floor of approximate curvature proxy
+     curv=(sum(m*m*c for m,c in enumerate(co))+I([0,mtail(power=2).b]))/N0
+     b=max(Q(0),floorq(low(v(eps2*aS[j]*sh/(1-d1))*curv)))
+     b2.append(b);b2poly.append(tuple(p*b/aS[j] for p in aS_poly[j]));sdat.append((co,tail,N0,mtail(Q('1.2')),sh))
+    print('first scale lower',-3/(5*v(R))-2*pi/5*n*v(R*R)+mu-2*T/n*P0-T/n*(det+termK+termS),'elapsed',time.time()-t0,flush=True)
+    # second scale
+    b0,Bs=poly_ranges(b2poly)
+    zero=[(Q(0),Q(0))]*len(qs);B2=bound_B(b0,Bs,I(0),zero)
+    rest=[[max(Q(0),u[j]-C[k][j]/(1-C[k][j]*B[k][j][1]))for j in range(len(qs))]for k in range(2)]
+    C2=choose(B2,rest,d2)
+    for k in range(2):
+     for j in range(len(qs)):
+      need(C[k][j]/(1-C[k][j]*B[k][j][1])+C2[k][j]/(1-C2[k][j]*B2[k][j][1])<=u[j])
+    sig2,_=variances(C2);det2=determinant(B2,C2);term2=I(0)
+    for j,b in enumerate(b2):
+     if not b:continue
+     sl,sh=sig2[j];need(sl>0)
+     co,tail,N0,tstrip,sh1=sdat[j]
+     # coefficient tail is simultaneous bound for full complex strip.
+     s=I('1.2');Nstrip=sum(c*cosh(s*m) for m,c in enumerate(co))+tstrip
+     need(Nstrip-co[0] < co[0]) # zeros excluded in strip
+     power=v((1-d2)*aS[j]*sh1/(b*sh*(1-d1)))
+     h=Q(1,5);G=Q(24);sd=sqrt(v(sh));tot=I(0)
+     # even integrand
+     for g0 in range(121):
+      theta=sd*v(h*g0);cc=[I(1),iv.cos(theta)]
+      for m in range(2,len(co)):cc.append(2*cc[1]*cc[-1]-cc[-2])
+      Nt=sum(c*x for c,x in zip(co,cc))+I([-tail.b,tail.b]);need(Nt>0)
+      rr=Nt/N0; rr=I([rr.a,min(rr.b,I(1))])
+      tot+=exp(-v(d2)*v(h*g0)**2/2+power*log(rr))*(1 if g0==0 else 2)
+     val=tot*v(h)/sqrt(2*pi)
+     # analytic trapezoidal strip a=s/sqrt(sh), m0 from complex N upper.
+     aa=s/sd;m0=(Nstrip/N0)**power/sqrt(v(d2));terr=2*m0/(exp(2*pi*aa/v(h))-1)
+     a=G+h;tailg=2*v(h)*exp(-v(d2*a*a)/2)/(1-exp(-v(d2*(2*a*h+h*h))/2))/sqrt(2*pi)
+     M=(val+terr+tailg)*sqrt(v(sh/sl));lm=log(M);w=max(high(v(sl)*lm),high(v(sh)*lm))
+     term2+=vol[j]*2*v(b)/(v(1-d2))*v(w)
+     print('second',j,'elapsed',time.time()-t0,flush=True)
+    const=-3/(5*v(R))-2*pi/5*n*v(R*R);ideal=mu-2*T/n*P0
+    res=const+ideal-T/n*(det+termK+termS+det2+term2)
+    print('strict directed lower interval',res,'elapsed',time.time()-t0,flush=True)
+    need(res>I('-0.826084'))
+    return None
 
-lower(): right-hand side of Theorem A of README.md (all free functions are constant on cells, every cell is bounded in the
-         unfavourable direction).
-upper(): right-hand side of Theorem B of README.md (sums of Gaussians in closed form and three one-dimensional integrals).
-Section numbers refer to README.md.  NumPy only, one core, no input files.
-"""
-import json, time
-import numpy as np
-from math import pi, sqrt, exp, log, comb, erfc, factorial
-
-np.seterr(all='ignore')                       # finiteness is checked explicitly
-n = 3/(32*pi)                                 # density for r_s = 2
-T = (3*pi**2*n)**(2/3)/2                      # k_B T = E_F
-beta = 1/T
-EPS = 1e-10                                   # allowance for rounding in every Fourier transform (4.1)
-
-
-def require(ok, what):
-    if not bool(ok): raise SystemExit('check failed: ' + what)
-
-
-# ------------------------------------------------------------------------------------------------------------ lower end
-def grid(spec):
-    g = [np.zeros(1)]
-    for h, end in spec:
-        a = g[-1][-1]; m = int(round((end-a)/h)); g.append(a+(end-a)*np.arange(1, m+1)/m)
-    return np.concatenate(g)
-
-
-def ball(x):
-    """(sin x - x cos x)/x^3"""
-    y = x*x
-    return np.where(x < .3, 1/3-y/30+y*y/840-y**3/45360+y**4/3991680, (np.sin(x)-x*np.cos(x))/(x*y))
-
-
-def transform(coef, edge, at, norm):
-    """norm * sum_j coef_j * int_{edge_j}^{edge_j+1} sin(px)/(px) x^2 dx for all p in 'at' (columns of coef separately)"""
-    zero = np.zeros((1,)+coef.shape[1:]); d = np.concatenate([zero, coef])-np.concatenate([coef, zero])
-    size = norm*(abs(d)*edge[:, None]**3).sum(0).max()
-    require(size*(2e-14+3e-16*(len(edge)+20)) < EPS, 'rounding of the transform')
-    return norm*np.concatenate([(ball(np.multiply.outer(at[i:i+256], edge))*edge**3) @ d for i in range(0, len(at), 256)])
-
-
-def cells(v, e):
-    """range on every cell from the values at the edges; e bounds h^2/8 * sup|second derivative|"""
-    return np.minimum(v[:-1], v[1:])-e-EPS, np.maximum(v[:-1], v[1:])+e+EPS
-
-
-def lower(par, qspec, zspec, show=False):
-    R, d1, mu, gs, gK, d2, eps = par
-    th1, th2 = 1/(1-d1), 1/(1-d2)
-    # ideal gas: trapezoidal sums in k (4.2)
-    h = .02; k = h*np.arange(1, 700); w = beta*(k*k/2-mu)
-    f = 1/(1+np.exp(w)); g = .5/np.cosh(w/2); wk = h*k*k/(2*pi**2)
-    P0 = beta/(6*pi**2)*h*(k**4*f).sum()                                    # int_k ln(1+e^{-w})
-    z = grid(zspec); hz = np.diff(z); vol = 4*pi/3*np.diff(z**3)
-    J = np.sinc(np.outer(z, k)/pi); K = J@(wk*f); s = J@(wk*g)
-
-    def square(v, m2):                                                      # lower bound of v^2 on the cells, |v''| <= m2/3
-        a = np.minimum(abs(v[:-1]), abs(v[1:]))-hz**2*m2/24-1e-13
-        return np.where((v[:-1]*v[1:] > 0) & (a > 0), a, 0)**2
-    a_s = square(s, (wk*g*k*k).sum()); a_K = square(K, (wk*f*k*k).sum()); b_s = gs*a_s; b_K = gK*a_K
-    # momentum cells
-    q = grid(qspec); hq = np.diff(q); dq = np.diff(q**3)/(6*pi**2)
-
-    def B(bs, bK):                                                          # range of B_+ and B_- on the q cells
-        F = transform(np.stack([bs, bK], 1), z, q, 4*pi); m = [(vol*x*z[1:]**2).sum() for x in (bs, bK)]
-        s0, k0 = (vol*bs).sum(), (vol*bK).sum(); sl, sh = cells(F[:, 0], hq**2/24*m[0]); kl, kh = cells(F[:, 1], hq**2/24*m[1])
-        lo = np.array([2*(s0+sl), 2*(s0-np.minimum(sh, s0))])+2*(k0-np.minimum(kh, k0))
-        return np.maximum(lo-EPS, 0), np.array([2*(s0+sh), 2*(s0-sl)])+2*(k0-kl)+EPS
-
-    def variances(C):                                                       # ranges of sigma_s^2, sigma_K^2 on the z cells
-        c0 = (dq*C).sum(); c = transform(C.T, q, z, 1/(2*pi**2)); e = hz**2/24*(dq*C*q[1:]**2).sum()
-        return cells(c0+c[:, 0]-c[:, 1], e), cells(c0-c[:, 0]-c[:, 1], e)
-    v = 3*ball(q*R); v = np.where(v[:-1]*v[1:] > 0, np.maximum(np.minimum(abs(v[:-1]), abs(v[1:]))-(R*hq)**2/40-EPS, 0), 0)
-    u = 2*pi*beta*v**2/q[1:]**2                                             # lower bound of (beta/2) vhat F on the cells
-    # ---- first scale
-    Bl, Bh = B(b_s, b_K); C = np.minimum(1/(1/u+Bh), (1-d1)/Bh)*(1-1e-12); (sl, sh), (tl, th) = variances(C)
-    tl = np.maximum(tl, 0); require(sl.min() > .1 and np.isfinite(sh).all() and C.min() >= 0, 'variances of the first scale')
-    part = [.5*(dq*np.log1p(-C*Bl)).sum()]
-    #      K family
-    x = .25*np.arange(-60, 61); r = np.sqrt(th)[:, None]*x
-    M = (np.exp(-d1*x*x/2-(1-d1)/gK*(1-np.cos(r))/th[:, None])).sum(1)*.25/sqrt(2*pi)
-    L = np.log(M+np.array([erfc(2*pi*sqrt(d1/(2*t))) for t in th])/sqrt(d1)+1e-10)
-    part.append((vol*2*th1*b_K*np.maximum(th*L, tl*L)).sum())
-    #      s family: M(t) = d1^{-1/2} e^{-kappa} (I_0 + 2 sum_m I_m(kappa) e^{-m^2 sigma^2/(2 d1)} cos mt)
-    kap = (1-d1)/(gs*sh); m = np.arange(13)
-    co = np.array([sum((kap/2)**(2*j+i)/(factorial(j)*factorial(i+j)) for j in range(25)) for i in m])
-    co *= np.exp(-np.multiply.outer(m*m, sh)/(2*d1)); co[1:] *= 2
-    require(kap.max() < 1 and ((co[1:]*np.cosh(1.2*m[1:])[:, None]).sum(0)/co[0]).max() < .8, 'N has no zero for |Im t| <= 1.2')
-    N0 = co.sum(0); Npi = (co*(-1.)**m[:, None]).sum(0); base = -.5*log(d1)-kap+.5*np.log(sh/sl)
-    L0 = base+np.log(N0)+1e-12; Lm = np.maximum(0, -(base+np.log(Npi))+1e-12)
-    part.append((vol*2*th1*b_s*(sh*L0+(sh-sl)*Lm)).sum())
-    # ---- second scale
-    curv = (co*(m*m)[:, None]).sum(0)/N0; b2 = eps*th1*b_s*sh*curv
-    Bl2, Bh2 = B(b2, 0*b2); rest = np.maximum(u-C/(1-C*Bh)*(1+1e-11), 0)*(1-1e-11)
-    C2 = np.where(rest > 0, np.minimum(1/(1/rest+Bh2), (1-d2)/Bh2), 0.)*(1-1e-12); (pl, ph), _ = variances(C2)
-    require((C*Bh <= 1-d1).all() and (C2*Bh2 <= 1-d2).all() and (C/(1-C*Bh)+C2/(1-C2*Bh2) <= u).all(), 'conditions (2.1) and (2.2)')
-    require(pl.min() > .01 and ph.max() < .4 and C2.min() >= 0, 'variances of the second scale')
-    part.append(.5*(dq*np.log1p(-C2*Bl2)).sum())
-    on = b_s > 0; om = (1-d2)/(eps*curv[on]*ph[on]); x = .1*np.arange(-300, 301); tot = np.zeros(on.sum())
-    growth = om*np.log((co*np.cosh(1.2*m)[:, None]).sum(0)/N0)[on]
-    require(growth.max() < 30 and d2 > .08, 'majorant of the integrand of the second scale')
-    for i in range(0, len(x), 50):
-        t = np.sqrt(ph[on])[:, None]*x[i:i+50]; Nt = sum(co[j][on][:, None]*np.cos(j*t) for j in m)
-        tot += np.exp(-d2*x[i:i+50]**2/2+om[:, None]*np.log(Nt/N0[on][:, None])).sum(1)
-    L2 = np.log(tot*.1/sqrt(2*pi)+1e-10)+.5*np.log(ph[on]/pl[on])
-    part.append((vol[on]*2*th2*b2[on]*np.maximum(ph[on]*L2, pl[on]*L2)).sum())
-    # ---- result
-    const = -3/(5*R)-n*2*pi*R*R/5; ideal = mu-2*T/n*P0; part = [-T/n*x for x in part]; res = const+ideal+sum(part)
-    require(np.isfinite(res), 'finite lower end')
-    if show:
-        print('lower end: %d momentum cells, %d distance cells' % (len(hq), len(hz)))
-        for name, x in zip(('-v1(0)/2 - n int v2/2', 'ideal gas', 'first scale, determinant', 'first scale, K family', 'first scale, s family',
-                            'second scale, determinant', 'second scale, s family'), [const, ideal]+part): print('   %-28s %10.6f' % (name, x))
-        print('   sigma_s^2 in [%.4f, %.4f] and [%.4f, %.4f]' % (sl.min(), sh.max(), pl.min(), ph.max()))
-        print('   sum %.7f' % res)
-    return res-1e-8
-
-
-# ------------------------------------------------------------------------------------------------------------ upper end
-# a sum of Gaussians sum_i c_i exp(-p_i r^2) is stored as a pair (c, p)
-def mul(f, g): return np.multiply.outer(f[0], g[0]).ravel(), np.add.outer(f[1], g[1]).ravel()
-def add(*fs): return np.concatenate([f[0] for f in fs]), np.concatenate([f[1] for f in fs])
-def sc(a, f): return a*f[0], f[1]
-def at0(f): return float(f[0].sum())
-def I3(f): return float((f[0]*(pi/f[1])**1.5).sum())                        # int f d^3r
-def I5(f): return float((1.5*f[0]/f[1]*(pi/f[1])**1.5).sum())               # int r^2 f d^3r
-def Ic(f): return float((2*pi*f[0]/f[1]).sum())                             # int f/r d^3r
-ONE = (np.ones(1), np.zeros(1))
-
-
-def pack(f):
-    p, i = np.unique(np.round(f[1], 13), return_inverse=True)
-    return np.bincount(i.ravel(), f[0]), p
-
-
-def chain(K, fs, ends=False):
-    """int K(x1-x2) K(x2-x3) ... K(xm-x1) f_1(x1) ... f_m(xm) as Gaussians of |r|; f_i = (c, p, p') means c exp(-p x^2 - p'(x-r)^2).
-    ends=True: int K(r-x1) f_1(x1) K(x1-x2) ... f_m(xm) K(xm-r)."""
-    m = len(fs); links = m+1 if ends else m
-    ix = np.indices([len(K[0])]*links+[len(f[0]) for f in fs]).reshape(links+m, -1); N = ix.shape[1]
-    a = [K[1][ix[i]] for i in range(links)]; amp = np.prod([K[0][ix[i]] for i in range(links)], 0)
-    M = np.zeros((N, m, m)); b = np.zeros((N, m)); c = np.zeros(N)
-    for i, f in enumerate(fs):
-        j = ix[links+i]; amp = amp*f[0][j]; M[:, i, i] += f[1][j]+f[2][j]; b[:, i] += f[2][j]; c += f[2][j]
-    if ends:
-        for i in range(m): M[:, i, i] += a[i]+a[i+1]
-        for i in range(m-1): M[:, i, i+1] -= a[i+1]; M[:, i+1, i] -= a[i+1]
-        b[:, 0] += a[0]; b[:, m-1] += a[m]; c += a[0]+a[m]
-    elif m > 1:
-        for i in range(m):
-            j = (i+1) % m; M[:, i, i] += a[i]; M[:, j, j] += a[i]; M[:, i, j] -= a[i]; M[:, j, i] -= a[i]
-    sol = np.linalg.solve(M, b[..., None])[..., 0]
-    return amp*(pi**m/np.linalg.det(M))**1.5, np.maximum(c-(b*sol).sum(1), 0)
-
-
-def moment(c, a, m):
-    """int_k f^m for f(k) = sum_i c_i exp(-a_i k^2/2) (two terms)"""
-    j = np.arange(m+1.); b = np.array([comb(m, i) for i in range(m+1)], float)
-    return float((b*c[0]**j*c[1]**(m-j)*(2*pi*(j*a[0]+(m-j)*a[1]))**-1.5).sum())
-
-
-def f_log_f(c, a):
-    """upper bound of int_k f ln f: f = c1 e^{-a1 k^2/2}(1 - eta e^{-D k^2/2}), the series of the logarithm is truncated"""
-    V = c*(2*pi*a)**-1.5; j = np.arange(1, 90)[:, None]
-    return float(log(c[1])*V.sum()-a[1]*(1.5*V/a).sum()-((-c[0]/c[1])**j/j*(c*(2*pi*(a+j*(a[0]-a[1])))**-1.5)).sum())
-
-
-def maximum(c, a):
-    """maximum over k of c1 e^{-a1 k^2/2} - |c0| e^{-a0 k^2/2}; also checks that this is positive"""
-    require(c[0] < 0 < c[1] and a[0] > a[1] and c[1] > -c[0], 'shape of the momentum distribution')
-    p = a[0]/a[1]; x = min(1., (-c[1]/(c[0]*p))**(1/(p-1)))
-    return (c[1]*x+c[0]*x**p)*(1+1e-13)
-
-
-def upper(cY, aY, cX, aX, d, s, show=False):
-    cY, aY, cX, aX, d, s = (np.array(x, float) for x in (cY, aY, cX, aX, d, s)); zero = 0*s
-    K = (cY*(2*pi*aY)**-1.5, 1/(2*aY)); nY = at0(K); nX = n-nY              # kernel and density of the down electrons
-    cX = cX*nX/float((cX*(2*pi*aX)**-1.5).sum()); KX = (cX*(2*pi*aX)**-1.5, 1/(2*aX)); KX2 = pack(mul(KX, KX))
-    h = (d, s); h0 = float(d.sum()); fY = maximum(cY, aY); fX = maximum(cX, aX); lam = fY*h0
-    require(fY < 1 and d.min() > 0 and h0 < 1 and nX > 0, 'parameters of the trial state')
-    kinetic = lambda V, a: float((1.5*V/a).sum())
-    coulomb = lambda V: -.5*Ic(pack(mul(V, V)))
-    # quasi-free part (both spins), 4.4
-    rest = sum(moment(cY, aY, m)/(m*(m-1)) for m in range(2, 28))+moment(cY, aY, 2)*fY**26/27
-    eY = kinetic(K[0], aY)+T*(f_log_f(cY, aY)-nY+rest)+coulomb(K)
-    eX = kinetic(KX[0], aX)+T*(f_log_f(cX, aX)-nX)+coulomb(KX)
-    # one centre
-    A = (d, s, zero); t1 = nY*I3(h); t2 = float(chain(K, [A, A])[0].sum()); t3 = float(chain(K, [A]*3)[0].sum())
-    mL = t1+t2/2+t3/3+t3*lam/(4*(1-lam)); inv = exp(mL)                     # 1/E[P] <= inv
-    k2 = pack(chain(K, [A], True)); k3 = pack(chain(K, [A, A], True)); nu = (np.array([nY]), np.zeros(1))
-    low = add(nu, k2, k3); upp = add(nu, k2, sc(1/(1-lam), k3))             # bounds of the tilted density
-    hp = [ONE, h]
-    for j in range(2, 28): hp.append(pack(mul(hp[-1], h)))                  # powers of h
-    ent = mL-(I3(mul(h, low))-sum(I3(mul(hp[j], low))/(j*(j-1)) for j in range(2, 27))-I3(mul(hp[27], low))/26)
-    dh2 = pack(mul((-2*d*s, s), (-2*d*s, s)))                               # |grad h|^2 = r^2 * dh2
-    F1 = sum(I5(mul(mul(dh2, hp[j]), upp)) for j in range(26))+I5(mul(mul(dh2, hp[26]), upp))/(1-h0)
-    K2 = pack(mul(K, K)); x = np.add.outer(s, s)[None]*K2[1][:, None, None]+np.multiply.outer(s, s)[None]
-    F2 = float((6*pi**3*(K2[0]*K2[1])[:, None, None]*np.multiply.outer(d*s, d*s)[None]*x**-2.5).sum())
-
-    def H(m):                                                               # 1-(1-h)^m as a one-centre factor
-        c, p = pack(add(*[sc(-(-1.)**j*comb(m, j), hp[j]) for j in range(1, m+1)])); return c, p, 0*p
-
-    def EP(m): return exp(-nY*I3(H(m)[:2])-.5*float(chain(K, [H(m), H(m)])[0].sum()))   # E[P^m] <= EP(m)
-    high = sum(moment(cX, aX, m)*inv**m*EP(m)/(m*(m-1)) for m in range(3, 8))+moment(cX, aX, 8)*inv**8*EP(8)/7
-    lam2 = fY*(1-(1-h0)**2); up2 = add(nu, pack(chain(K, [H(2)], True)), sc(1/(1-lam2), pack(chain(K, [H(2), H(2)], True))))
-    #      kappa = (1/4) int_k fhat^2/(1-fhat), upper sum
-    top = inv*fX; require(top < .95, 'fhat < 1'); N = 200000; hk = 9/N; k = hk*np.arange(N+1)
-    fh = inv*(cX[1]*np.exp(-aX[1]*k*k/2)+cX[0]*np.exp(-aX[0]*k*k/2))
-    fm = np.minimum(np.maximum(fh[1:], fh[:-1])+hk**2/8*inv*float((abs(cX)*aX).sum()), top)
-    kappa = .25*(float((fm**2/(1-fm)*k[1:]**2).sum())*hk/(2*pi**2)+20*(inv*cX[1])**2*exp(-81*aX[1]))
-    fisher = nX/8*(2*F1-F2)+.5*kappa*EP(2)*I5(mul(dh2, up2))
-    cross = nX*(Ic(mul(add(ONE, sc(-1, h)), add(k2, sc(1/(1-lam), k3))))-nY*Ic(h))
-    # two centres: ln g(r) <= psi(r) = sum_i a_i exp(-p_i r^2)
-    Bh = (d, zero, s); C = (np.multiply.outer(d, d).ravel(), np.repeat(s, len(s)), np.tile(s, len(s)))
-    ov = (nY*C[0]*(pi/(C[1]+C[2]))**1.5, C[1]*C[2]/(C[1]+C[2])); ch = lambda *f: chain(K, f)
-    a, p = pack(add(ov, sc(-1, ch(A, Bh)), sc(2, ch(A, C)), sc(-.5, ch(C, C)), sc(-2, ch(A, A, Bh)), sc(2+lam/(1-lam), ch(A, A, C)),
-                    sc(2, ch(A, Bh, C)), sc(-2, ch(A, C, C)), sc(1/3, ch(C, C, C))))
-    require(p.min() > .04, 'decay of psi')
-
-    def ex(t, f, m):                                                        # (-1)^m times the m-th derivative of f in t = r^2
-        return np.concatenate([np.exp(-np.multiply.outer(t[i:i+4000], f[1])) @ (f[0]*f[1]**m) for i in range(0, len(t), 4000)])
-    ab = (abs(a), p); kb = (abs(KX2[0]), KX2[1])
-
-    def majorants(t, u0):                                                   # of G = (u0 +- K_X^2)(e^psi - 1) and two derivatives in t
-        S = [ex(t, ab, m) for m in range(3)]; k = [ex(t, kb, m) for m in range(3)]; E = np.exp(S[0]); k[0] = np.maximum(k[0], u0)
-        return k[0]*(E-1), k[1]*(E-1)+k[0]*S[1]*E, k[2]*(E-1)+2*k[1]*S[1]*E+k[0]*(S[2]+S[1]**2)*E
-    #      (1/2) int phi (nX^2-KX^2)(g-1) = pi int_0^oo (nX^2-KX^2)(g-1) dt, midpoint rule on [0, 600]
-    N = 60000; dt = 600/N; t = (np.arange(N)+.5)*dt; val = pi*dt*float(((nX**2-ex(t, KX2, 0))*np.expm1(ex(t, (a, p), 0))).sum())
-    err = pi*(dt**3/24*float(majorants(t-dt/2, nX**2)[2].sum())+nX**2*2*float((ab[0]/p*np.exp(-600*p)).sum())); direct = val+err
-    #      (T/2) int KX^2 g, midpoint rule in r on [0, 12]
-    N = 12000; dr = 12/N; r = (np.arange(N)+.5)*dr; t = r*r; val = 4*pi*dr*float((t*ex(t, KX2, 0)*np.expm1(ex(t, (a, p), 0))).sum())
-    G = majorants((r-dr/2)**2, 0.); t = (r+dr/2)**2; err2 = 4*pi*(dr**3/24*float((2*G[0]+10*t*G[1]+4*t*t*G[2]).sum())+float((kb[0]*np.exp(-100*kb[1])).sum()))
-    second = .5*T*(I3(KX2)+val+err2)
-    term = dict(zip(('down spins', 'up spins, quasi-free', 'entropy of rho', 'third and higher powers', 'gradient terms', 'up-down correlation',
-                     'up-up correlation', 'second power'), [x/n for x in (eY, eX, T*nX*ent, T*high, fisher, cross, direct, second)]))
-    res = sum(term.values()); require(np.isfinite(res) and err/n < 1e-6 and err2/n < 1e-6, 'finite upper end')
-    if show:
-        print('upper end: density of the down electrons / (n/2) = %.5f, max fhat = %.4f, 1/E[P] <= %.5f, quadrature errors %.1e %.1e' % (2*nY/n, top, inv, err/n, .5*T*err2/n))
-        for name, x in term.items(): print('   %-28s %10.6f' % (name, x))
-        print('   sum %.7f' % res)
-    return res+1e-8
-
-
-LOWER = (1.42, .72, .138, .587, .736, .1, .888)                            # R, delta_1, mu, gamma_s, gamma_K, delta_2, epsilon
-QGRID = [(.00015, 3), (.001, 12), (.015, 45)]                                 # cells: (width, up to)
-ZGRID = [(.0003, 4), (.0015, 10)]
-UPPER = ([-.5018, 1.0037], [4.1161, 2.2141], [-.6888, 1.0510], [4.3432, 2.2989], [.3295, .2426], [.1103, .6525])
-CLAIM = ('-0.82208', '-0.69257')
+def upper_cert():
+    """Thermal homogeneous electron gas, rs=2. See README for the variational argument.
+    Builds on detochenko's Theorem B, #351723, Apache-2.0. New interval implementation
+    with a Fourier deficit and sharper trace estimates, by @moussan with Codex.
+    """
+    from fractions import Fraction as Q
+    from itertools import product
+    from math import comb
+    import json
+    
+    from mpmath import iv
+    
+    iv.dps = 110
+    I = iv.mpf
+    pi, sqrt, exp, log = iv.pi, iv.sqrt, iv.exp, iv.ln
+    n = 3/(32*pi)
+    T = (3*pi**2*n)**(I(2)/3)/2
+    
+    
+    def check(condition):
+        if not condition:
+            raise ArithmeticError("certificate inequality failed")
+    
+    
+    def v(q):
+        return I(q.numerator)/q.denominator
+    
+    
+    def p32(x):
+        return x*sqrt(x)
+    
+    
+    # Gaussian sums are dictionaries indexed by the EXACT rational exponent
+    # of exp(-p |x|^2). Coefficients are intervals.
+    def add(*fs):
+        d = {}
+        for f2 in fs:
+            for p, a in f2.items():
+                d[p] = d.get(p, 0)+a
+        return d
+    
+    
+    def mul(f1, f2):
+        d = {}
+        for p, a in f1.items():
+            for q, b in f2.items():
+                d[p+q] = d.get(p+q, 0)+a*b
+        return d
+    
+    
+    def scale(a, f2):
+        return {p: a*b for p, b in f2.items()}
+    
+    
+    def weight(p, m):
+        x = pi/v(p)
+        if m == -1:
+            return 2*x
+        if m == 0:
+            return p32(x)
+        check(m == 2)
+        return p32(x)*3/(2*v(p))
+    
+    
+    def integrate(f2, m=0):
+        return sum(a*weight(p, m) for p, a in f2.items())
+    
+    
+    # positive minus negative in momentum space, k^2 exponents
+    def kernel(f2):
+        return {1/(4*p): a/p32(4*pi*v(p)) for p, a in f2.items()}
+    
+    
+    def density(f2):
+        return sum(kernel(f2).values())
+    
+    
+    def maximum(f2):
+        a, b = sorted(f2)
+        c, d = f2[a], -f2[b]
+        check(a > 0 and c > d and d > 0)
+        x = c*v(a)/(d*v(b))
+        if x > 1:
+            return c-d
+        check(x < 1)
+        return c*v(1-a/b)*x**v(a/(b-a))
+    
+    
+    def moments(f2, last):
+        a, b = sorted(f2)
+        powers = [None]
+        for m in range(1, last+1):
+            powers.append(sum(comb(m, i)*f2[a]**(m-i)*f2[b]**i/
+                              p32(4*pi*v((m-i)*a+i*b)) for i in range(m+1)))
+        return powers
+    
+    
+    def ideal(f2):
+        a, b = sorted(f2)
+        K = kernel(f2)
+        kinetic = sum(3*c/(4*v(p)) for p,c in zip(f2,K.values()))
+        y = -f2[b]/f2[a]
+        flnf = log(f2[a])*sum(K.values()) - 2*v(a)*kinetic
+        for j in range(1, 91):
+            z = sum(c/p32(4*pi*v(p+j*(b-a))) for p,c in f2.items())
+            check(z > 0)
+            flnf -= z*y**j/j
+        return kinetic + T*(flnf-sum(K.values())) - integrate(mul(K,K),-1)/2
+    
+    
+    def shift(f2):
+        return {(p,Q(0)): c for p,c in f2.items()}
+    
+    
+    def chain(*factors, ends=False, gradient=False):
+        """Cycle trace or diagonal kernel. Exponents (u,v) mean u|x|²+v|x-r|².
+        gradient=True inserts x_0 dot x_1 into a centred trace."""
+        m = len(factors)
+        out = {}
+        for links in product(KY, repeat=m+int(ends)):
+            base = I(1)
+            for p in links:
+                base *= KY[p]
+            for fields in product(*factors):
+                M = [[Q(0)]*m for _ in range(m)]
+                rhs = [Q(0)]*m
+                a, c = base, Q(0)
+                for i, (u,w) in enumerate(fields):
+                    a *= factors[i][u,w]
+                    M[i][i] += u+w
+                    rhs[i] += w
+                    c += w
+                for i,p in enumerate(links):
+                    j = (i+1) % m
+                    if ends and i >= m-1:
+                        k = (m-1 if i == m-1 else 0)
+                        M[k][k] += p
+                        rhs[k] += p
+                        c += p
+                    else:
+                        M[i][i] += p
+                        M[j][j] += p
+                        M[i][j] -= p
+                        M[j][i] -= p
+                if gradient:
+                    check(c == 0 and m >= 2)
+                    rhs[int(gradient)] = Q(1)
+                det = Q(1)
+                for k in range(m):
+                    pivot = M[k][k]
+                    check(pivot > 0)
+                    det *= pivot
+                    for i in range(k+1, m):
+                        z = M[i][k]/pivot
+                        for j in range(k+1, m):
+                            M[i][j] -= z*M[k][j]
+                        rhs[i] -= z*rhs[k]
+                    if not gradient:
+                        c -= rhs[k]**2/pivot
+                if gradient:
+                    for k in reversed(range(m)):
+                        rhs[k] = (rhs[k]-sum(M[k][j]*rhs[j] for j in range(k+1, m)))/M[k][k]
+                    a *= 3*v(rhs[0])/2
+                check(c >= 0)
+                out[c] = out.get(c,0) + a*p32(pi**m/v(det))
+        return out
+    
+    
+    def trace(*fs, gradient=False):
+        return chain(*(shift(z) for z in fs), gradient=gradient)[Q(0)]
+    
+    
+    def tilted(f2):
+        A = shift(f2)
+        return chain(A,ends=True), chain(A,A,ends=True)
+    
+    
+    # Subtract a certified kinetic saving, using a partial binomial series.
+    def saving(L, lam):
+        B = {}
+        a, b = sorted(X)
+        for m in range(1, 25):
+            d = L**(m-1)*comb(2*m-2,m-1)/4**(m-1)
+            for j in range(m+1):
+                p = j*a+(m-j)*b
+                B[p] = B.get(p,0)+d*comb(m,j)*X[a]**j*X[b]**(m-j)
+        hhat = {1/(4*p): c*p32(pi/v(p)) for p,c in h.items()}
+        HH = mul(hhat,hhat)
+        norm = integrate(HH,2)/(2*pi)**3
+        mass = corr = I(0)
+        for p,a in B.items():
+            for q,b in B.items():
+                if q > p:
+                    continue
+                coeff = a*b*(1 if q == p else 2)/p32(4*pi*v(p+q))
+                mass += coeff
+                u = p*q/(p+q)
+                corr += coeff*sum(c*weight(r+u,2) for r,c in HH.items())/(2*pi)**3
+        check(mass*norm > corr and corr > 0)
+        r = lam/(2*(1-lam))
+        D = (1+r)*sqrt(mass*norm-corr)-r*sqrt(mass*norm)
+        check(D > 0)
+        return ny*D**2/8
+    
+    
+    def improved_saving(L,lam,order=20):
+        B={}
+        a,b=sorted(X)
+        for m in range(1,order+1):
+            d=L**(m-1)*comb(2*m-2,m-1)/4**(m-1)
+            for j in range(m+1):
+                p=j*a+(m-j)*b
+                B[p]=B.get(p,0)+d*comb(m,j)*X[a]**j*X[b]**(m-j)
+        # Exact Gaussian Fourier autocorrelation of B. Positivity of B as
+        # function of X and D_B>=0 follow from source binomial argument.
+        m0=I(0);corr={}
+        for p,a in B.items():
+            for q,b in B.items():
+                if q>p:continue
+                cc=a*b*(1 if q==p else 2)/p32(4*pi*v(p+q))
+                m0+=cc;u=p*q/(p+q)
+                corr[u]=corr.get(u,0)+cc
+        check(m0>0)
+        # Fourier transform of x_i dh(|x|^2) is -iq_i times this Gaussian sum.
+        def vector_hat(d):
+            return {1/(4*p):a*p32(pi/v(p))/(2*v(p)) for p,a in d.items()}
+        base=vector_hat(dh)
+        # The exact Palm field divided by p is grad h times K_h(x,x)/ny.
+        # Expand through d3, use operator remainder d4/(1-lam).
+        part=vector_hat(mul(dh,add({Q(0):I(1)},scale(1/ny,add(d2,d3)))))
+        norms=mul(base,base);cross=mul(base,part)
+        d=integrate(mul(dh2,mul(d4,d4)),2)/(ny*(1-lam))**2
+        check(d>0)
+        # Common reusable moment H(u)=integral q² exp(-u q²)D_B(q)dq/(2π)^3.
+        # Evaluate moment after factoring exact exponents; 110 decimal precision.
+        # Formula m0 * W(0) - sum_c autocorr(c) W(c).
+        # Group all terms to avoid repeated exponent construction and sqrt.
+        # A larger B order is optional; order 16 already beats original.
+        def moment(f):
+            norm=integrate(f,2)*m0
+            cc=I(0)
+            for p,a in f.items():
+                cc+=a*sum(c*weight(p+q,2) for q,c in corr.items())
+            return (norm-cc)/(2*pi)**3
+        N=moment(norms);C=moment(cross)
+        check(N>0 and C>0)
+        S=C/sqrt(N)-sqrt(m0*d)
+        check(S>0)
+        return ny*S*S/8
+    
+    
+    def fourth_psi(A,B,C):
+        # exact order4 cross difference. Terms A^4 and B^4 cancel.
+        fields=[A,B,C]
+        group={}
+        for inds in product(range(3),repeat=4):
+            if len(set(inds))==1 and inds[0] in [0,1]:continue
+            # cyclic reorder + reflection and exchange A/B (same radial function).
+            rev=inds[::-1]
+            cycs=[tuple(v[(i+j)%4]for i in range(4))for v in (inds,rev)for j in range(4)]
+            cycs += [tuple(1-i if i in [0,1] else i for i in row)for row in cycs[:]]
+            key=min(cycs)
+            group[key]=group.get(key,0)-(-1)**inds.count(2)
+        s={}
+        for inds,c in sorted(group.items()):
+            if c:
+                print('order4 chain',inds,c,flush=True)
+                s=add(s,scale(I(c)/4,chain(*(fields[i]for i in inds))))
+        return s
+    
+    
+    def pair_integral(psi):
+        """Evaluate both g-1 terms together using Taylor enclosures in t=r^2."""
+        J = 8
+        check(min(psi) > Q(1,25))
+        check(sum(abs(z) for z in psi.values()) < 1)
+        # jets store derivatives divided by factorial
+        def jet(f2, t):
+            z = [I(0)]*(J+1)
+            for p,c in f2.items():
+                u = -v(p)
+                a = c*exp(u*t)
+                z[0] += a
+                for i in range(1,J+1):
+                    a = a*u/i
+                    z[i] += a
+            return z
+    
+        def both(t):
+            z = jet(psi,t)
+            e = [exp(z[0])]
+            for j in range(1,J+1):
+                e.append(sum(i*z[i]*e[j-i] for i in range(1,j+1))/j)
+            e[0] -= 1
+            k = jet(KX2,t)
+            d = [sum(k[i]*e[j-i] for i in range(j+1)) for j in range(J+1)]
+            return [nx**2*e[j]-d[j] for j in range(J+1)], d
+    
+        def power_int(a,b,c,j,root):
+            val = I(0)
+            for i in range(j+1):
+                def anti(t):
+                    if root:
+                        return 2*t**(i+1)*sqrt(t)/(2*i+3)
+                    return t**(i+1)/(i+1)
+                val += comb(j,i)*(-c)**(j-i)*(anti(b)-anti(a))
+            return val
+    
+        val = I(0)
+        a = I(0)
+        for k in range(10):
+            width = I(2)**(k-4)
+            for _ in range(8):
+                b = a+width
+                c = (a+b)/2
+                center, box = both(c), both(I([a.a,b.b]))
+                for i, factor in enumerate([pi, pi*T]):
+                    for j in range(J+1):
+                        f2 = (box if j==J else center)[i][j]
+                        val += factor*f2*power_int(a,b,c,j,i)
+                a = b
+        # t >= 511.5, |exp(psi)-1| <= 3 exp(-t/25), KX² <= nx².
+        tail = 3*pi*nx**2*25*exp(-a/25)*(1+T*(a+25))
+        return val+tail
+    
+    
+    Y = {Q('2.2022')/2:I('.9801'), Q('4.0922')/2:I('-.4563')}
+    X = {Q('2.3077')/2:I('1.0492'), Q('4.3520')/2:I('-.6916')}
+    h = {Q('.10865'):I('.32216'), Q('.65188'):I('.28681')}
+    ny = density(Y)
+    nx = n-ny
+    check(nx > 0)
+    X = scale(nx/density(X), X)
+    KY, KX = kernel(Y), kernel(X)
+    KX2 = mul(KX,KX)
+    h0 = sum(h.values())
+    check(h0 < 1 and all(d > 0 and p > 0 for p,d in h.items()))
+    fy = maximum(Y)
+    check(fy < 1)
+    hp = [{Q(0):I(1)}]
+    for j in range(27):
+        hp.append(mul(hp[-1],h))
+    
+    
+    def H(m):
+        return add(*(scale((-1)**(j+1)*comb(m,j),hp[j]) for j in range(1,m+1)))
+    
+    
+    t1 = ny*integrate(h)
+    t2, t3, t4 = (trace(*([h]*j)) for j in (2,3,4))
+    lam = sqrt(sqrt(t4))
+    check(0 < lam < 1)
+    ell = t1+t2/2+t3/3+t4/(4*(1-lam))
+    U = exp(ell)
+    L = exp(t1+t2/2+t3/3+t4/4)
+    r = U*maximum(X)
+    check(r < I('.95'))
+    A = shift(h)
+    d2,d3 = tilted(h)
+    d4 = chain(A,A,A,ends=True)
+    low = add({Q(0):ny},d2,d3,d4)
+    surplus = add(d2,d3,scale(1/(1-lam),d4))
+    high = add({Q(0):ny},surplus)
+    ep = {}
+    for m in range(2,11):
+        f = H(m)
+        q1, q2 = ny*integrate(f), trace(f,f)
+        check(q1 > 0 and q2 > 0)
+        z = q1+q2/2
+        if m <= 3:
+            q3 = trace(f,f,f)
+            if m == 2:
+                lam2 = q3**(I(1)/3)
+                check(0 < lam2 < 1)
+            z += q3/3
+        else:
+            z += q2**2/(3*q1)
+        ep[m] = exp(-z)
+    print("inverse normalization",U,flush=True)
+    
+    V = ideal(Y)+ideal(X)
+    my, mx = moments(Y,27), moments(X,105)
+    V += T*(sum(my[m]/(m*(m-1)) for m in range(2,28))+my[2]*fy**26/27)
+    V += T*(sum(mx[m]*U**m*ep[m]/(m*(m-1)) for m in range(3,10))+mx[10]*U**10*ep[10]/9)
+    V += T*integrate(KX2)/2
+    ent = ell-integrate(mul(h,low))
+    ent += sum(integrate(mul(hp[j],low))/(j*(j-1)) for j in range(2,27))+integrate(mul(hp[27],low))/26
+    V += T*nx*ent
+    V += nx*(integrate(mul(add(hp[0],scale(-1,h)),surplus),-1)-ny*integrate(h,-1))
+    
+    dh = {p:-2*v(p)*a for p,a in h.items()}
+    dh2 = mul(dh,dh)
+    F1 = sum(integrate(mul(mul(dh2,hp[j]),high),2) for j in range(26))
+    F1 += integrate(mul(mul(dh2,hp[26]),high),2)/(1-h0)
+    F2 = trace(dh,dh,gradient=True)+2*trace(dh,dh,h,gradient=True)
+    # Higher positive resolvent products in the tilted pair gradient subtraction.
+    for i,j in [(0,2),(1,1),(0,3),(1,2),(1,3),(2,2)]:
+        val=trace(*([dh]+[h]*j+[dh]+[h]*i),gradient=j+1)
+        check(val>0)
+        F2+=val*(2 if i!=j else 1)
+    V += nx*(2*F1-F2)/8
+    e2,e3 = tilted(H(2))
+    upper2 = add({Q(0):ny},e2,scale(1/(1-lam2),e3))
+    kappa = (sum(mx[m]*U**m for m in range(2,106))+mx[2]*U**2*r**104/(1-r))/4
+    V += kappa*ep[2]*integrate(mul(dh2,upper2),2)/2
+    gain = improved_saving(L,lam)
+    print("kinetic saving per particle",gain/n,flush=True)
+    V -= gain
+    B = {(w,u):z for (u,w),z in A.items()}
+    C = {(u,w):a*b for u,a in h.items() for w,b in h.items()}
+    ov = {}
+    for (u,w),z in C.items():
+        p = u*w/(u+w)
+        ov[p] = ov.get(p,0)+ny*z*p32(pi/v(u+w))
+    psi = add(ov, scale(-1,chain(A,B)),scale(2,chain(A,C)),scale(-I(1)/2,chain(C,C)),
+              scale(-2,chain(A,A,B)),scale(2+lam/(1-lam),chain(A,A,C)),
+              scale(2,chain(A,B,C)),scale(-2,chain(A,C,C)),scale(I(1)/3,chain(C,C,C)))
+    V += pair_integral(psi)
+    diff=add(scale(lam/(1-lam),chain(A,A,C)),scale(-1,fourth_psi(A,B,C)),scale(-lam/(1-lam),chain(A,A,A,C)))
+    newpsi=add(psi,scale(-1,diff))
+    # newpsi>=negative absolute coefficient sum.
+    neg=sum(abs(c) for c in newpsi.values())
+    # integral of delta against nonnegative energy weight.
+    # use r²=t and integrals dt: int exp(-p t)dt = 1/p,
+    # int sqrt(t)exp(-p t)dt = sqrt(pi)/(2*p^1.5)
+    I0=sum(a/v(p) for p,a in diff.items())*nx**2
+    I1=mul(KX2,diff)
+    cost=pi*exp(-neg)*(I0-sum(a/v(p) for p,a in I1.items())+T*sqrt(pi)/2*sum(a/p32(v(p)) for p,a in I1.items()))
+    check(cost>0)
+    print("order4 correction per electron",cost/n,"coeff abs sum",neg,flush=True)
+    V-=cost
+    print("bound per particle",V/n)
+    z = I('0.978')
+    series = sum((-1)**(j+1)*z**j/(j**2*sqrt(j)) for j in range(1,202))
+    lo = T*log(z) - 2*T/n*p32(T/(2*pi))*series - I('0.45')
+    check(lo > I('-0.980662'))
+    claim = '-0.694402'
+    check(V/n < I(claim))
+    return None
 
 if __name__ == '__main__':
-    t0 = time.time(); lo = lower(LOWER, QGRID, ZGRID, True); up = upper(*UPPER, True)
-    print('computed: %.7f <= f <= %.7f   (%.0f s)' % (lo, up, time.time()-t0))
-    require(float(CLAIM[0]) < lo and up < float(CLAIM[1]) and lo < up, 'claimed interval')
-    print(json.dumps({'interval': ['-10276/12500', '-69257/100000']}))
+    lower_cert()
+    upper_cert()
+    print(json.dumps({"interval":["-0.826084","-0.694402"]}))

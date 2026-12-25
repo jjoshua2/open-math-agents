@@ -1,25 +1,86 @@
-# Attribution and numerical refinement (Dec 24, 2026)
+# Directed numerical certificate for the thermal 3D electron gas
+**Strict computational claim:** [-0.826084,-0.694402] Ha/e. Full cold standalone exact/directed checker passed in 7m28.652s elapsed under 590 s timeout, 2 GiB virtual-memory cap and one numerical thread. Independent clean directed polynomial lower replay 92s matched −0.8260835862703383040 exactly to displayed precision; full combined upper interval high −0.6944026284178030714. Both exact-decimal endpoints deliberately round outward. Historical conditional −0.82208 is not asserted as rigorous.
 
-This submission builds on detochenko's [PR #351723](https://github.com/lefttosolve2/open-math-agents/pull/351723), exact commit a4d2a7df117d039f3d355bc0d44a13fe062a3a2e, README blob 667d23142ff71262b77269cf348744e9b5eba2f1 and run.py blob 80b28f9b3fe268704b76b984c36aeb1038ada3e7 (Apache License 2.0; upstream LICENSE applies). All mathematical theorems, the lower-bound covariance construction and the upper trial state are detochenko's. The previous independent jjoshua2 thermal claim is preserved in this PR's history (57d27724a16225ae2d523b3364b803289f053597). The only positive new refinement here is numerical: halve the width of every momentum and distance radial cell in Theorem A, retaining the same curvature bounds, integral tails, rounding checks and free parameters. The per-cell interpolation inequality of section 4.3 applies to any smaller cell and its error bound is evaluated at run time. There are now 31,200 momentum cells and 17,333 distance cells, not the original counts quoted below. The original source reran locally to lower -0.8221966 and upper -0.6925739. The finer grid independently yielded lower -0.8220634213015763, peak RSS 483080 KiB, shared cloud CPU elapsed 133.62 s. The reproduced upper is unchanged and explicitly credited. Conservative rational claimed interval [-10276/12500,-69257/100000] = [-0.82208,-0.69257] Ha/e, tightening detochenko's current pending lower claim by 0.00022 Ha/e. It is not a new theorem or solution of the 1% problem. The earlier quoted original interval and timings in the unchanged proof below are historical. The final asset-free standalone package reproduced the same lower and upper, exit 0, 147 seconds, 483208 KiB peak RSS under a one-thread and 2 GiB address-space cap. Its exact rational claim comparator and evidence-format checks passed locally. All human proof review conditions still apply.
+We propose a two-sided rigorously rounded enclosure of the free energy per electron at r_s=2 and T=T_F, unpolarised thermodynamic limit. The interval is conditional only on the stated analytic theorems/proof, not on any assumed platform NumPy/libm ulp accuracy. All arithmetic in the new checker is either exact rational or mpmath.iv directed interval, including elementary functions. This is a correction to our earlier #348678 lower numerical method: its −0.82208 endpoint depended on the original source's explicit unverified few-ulps elementary-function assumption. It reproduced numerically but is **not** retained as the strict certified lower endpoint. The original calculation remains in PR history with its conditional status, and no claim is made that the new lower beats that conditional number. The earlier upper −0.69257 was credited to detochenko; the strongest pending subsequent upper −0.6941826 by moussan #357520 is independently reproduced and improved here.
 
-A separate original research screen tried radii mixtures, redistributing parts of the two Gaussian covariance scales, and retuning the seven parameters. On matched coarse grids all nontrivial mixtures and reduced first-scale allocations lost; uniform-ball parameter tuning improved by less than 1 microhartree/e. We do not claim a new physical ansatz; the finer-grid result is the only demonstrated improvement. The physical path forward is retaining some of the discarded short-range repulsion or extending the two-slice theorem, rather than chasing negligible quadrature digits.
+Credit: The analytic lower Theorem A, determinant and two-slice field construction, and original upper trial state belong to detochenko #351723 (a4d2a7df117d039f3d355bc0d44a13fe062a3a2e; README blob 667d23142ff71262b77269cf348744e9b5eba2f1, run.py blob 80b28f9b3fe268704b76b984c36aeb1038ada3e7). The new kinetic Fourier deficit and refinements in the upper state come from moussan #357520 (31e4633eeb4962cc4d94ae2d5cbf4833b4a7f3a0), which we replayed in 50.9 s (numeric interval upper endpoint −0.694182637663370886). Both are Apache-2.0. Our contribution is (i) an independent fully directed implementation of the lower theorem using exact rational step witness data, no NumPy; (ii) stronger analytic upper by retaining explicit Palm mean field diagonal terms, a positive gradient resolvent trace extension, and an analytic fourth-order Fredholm correlation saving. All numerical outputs are exact-decimal outward endpoints, not a claim of determining the true thermal free energy or meeting the 1% interval target. No Monte Carlo or external runtime assets. The proof is not Lean formalized and remains subject to mathematical review.
 
 ---
+# Directed numerical implementation of detochenko's two-scale Theorem A
+All analytic Theorem A statements (including two-slice trace inequality, determinant and Gaussian Hölder reductions, thermodynamic limit) are credited to @detochenko #351723 at a4d2a7df117d039f3d355bc0d44a13fe062a3a2e. Original source is Apache-2.0. This is a replacement of its numerical implementation, not a new lower theorem. Our earlier pending −0.82208 code in #348678 reproduced the calculation under its explicit NumPy few-ulps assumption, which is not an unconditional numerical enclosure. We retain it as historical conditional evidence, not the strict endpoint. The new lower uses only exact rational arithmetic and outward mpmath.iv enclosures, including all elementary functions. The exact rational cell specifications and proof parameters define a different, coarser witness with a weaker but rigorously rounded endpoint. No empirical fine-grid convergence is used.
 
-# Two-sided bound for the free energy of the uniform electron gas at r_s = 2 and T = T_F
+## Radial moment enclosures
+All lengths and constants R, μ, γ_s, γ_K, δ_1, δ_2, ε and shell boundaries are exact decimals (rational). T and n use interval π and interval powers. In the Fermi functions set ω=(k²/2−μ)/T, f=(1+e^ω)^(-1), g=e^(ω/2)/(1+e^ω). For complex k=x+iy, |y|≤1/2, Reω≥x²/.94−.585 using .45<T<.47 and μ=.138. If |Imω|≤π/2 or cos(Imω)≥0 then |1+e^ω|≥max(1,e^Reω). Otherwise |x|≥π*.45 and Reω>1.54, so denominator≥(1−e^-1.54)e^Reω>.78e^Reω. These inequalities, and  e^.585/.78<3, e^(.585/2)/.78<2, checked with intervals, yield |f|≤3e^-x²/.94 and |g|≤2e^-x²/1.88 throughout strip. No poles there. For z∈[0,10], |sinc(kz)|≤∫_0^1 |cos(tkz)|dt≤e^5. The moments for K,s,P0 and their second derivative bounds contain powers k² or k⁴; |k|^4≤(1+x²)^2. Their whole-line strip absolute integrals (including radial prefactors ≤1) are bounded by 3e^5∫(1+x²)^2e^-x²/2 dx=18e^5√(2π)<10^4. The analytic-strip trapezoidal theorem used by the source thus gives error ≤2m0/(exp(2π*.5/h)−1), h=1/50. These integrands are even and vanish at k=0, so using the full error on the positive half is conservative. The omitted positive nodes k≥14 of any moment are bounded by a geometric series, first term 3h 14^4 e^-196/1.88, ratio (1+h/14)^4 exp(−(28h+h²)/1.88)<1. The sum of strip and tail enclosures is checked smaller than 10^-40. This corrects the overly optimistic s-tail wording in the inherited README, while retaining a large margin. All moment values are computed as interval sums, K and s widened by ±10^-40, P0 and curvature moment upper widened by +10^-40.
+The integrals P0=β/(6π²)∫k^4 f dk and m2=(1/3)∫_k k² f or g are radial. The latter upper bounds |K''| and |s''| on real radial coordinate by differentiating Fourier cos and averaging angular components (cos² angle average1/3).
 
-**Claim.** The free energy per electron of the unpolarised uniform electron gas at $`r_s=2`$, $`k_BT=E_F`$ in the thermodynamic limit (Hartree units) satisfies
+## Exact shell construction, Fourier and feasibility
+On each z shell, if both endpoint intervals have the same sign, the magnitude of K or s is bounded below by smaller endpoint magnitude minus h_z² m2/8, floored to nonnegative dyadic with 44 fractional bits, then squared. If endpoint signs do not certify same sign the bound is zero. The K-shell first .2 radius is omitted, consistent with source's near-origin condition. Multiplying by exact γ_s and γ_K yields stored coefficients aS,aK (i.e. the source's γ a). Coefficients are exact rationals; no point proposal enters the proof. The radial Fourier transform of each step function is the exact jump formula using e_j³[(sin x−x cos x)/x³] with x=e_j q, function value1/3 at x=0, ordinary 4π prefactor for transform from z and1/(2π²) for momentum inverse. Every sine/cosine and sum is interval enclosed. The curvature error on each q or z cell is derived from (1/3)∫r²|coefficient|; use endpoint min/max ±h² m2/8. For B± and B′± use exact rational lower/upper on each q cell. Zero outside support. The Fourier transform of uniform ball has second derivative bound R²/5, so the lower bound on its absolute value is the endpoint same-sign bound minus h_q²R²/40 (otherwise zero). With the largest q endpoint in denominator and directed interval β this gives exact u≤u_R. Step C coefficients are exactly floored rational values min(u/(1+uB_hi),(1−δ)/B_hi). Check C B_hi≤1−δ and C/(1−CB_hi)≤u in exact Fraction arithmetic. For two scales set residual u′=max(0,u−C/(1−CB_hi)), choose C′ against its own B′ upper similarly, and explicitly recheck the sum constraints in exact arithmetic. For the original theorem the strict finite-volume inequalities can be obtained by shrinking the continuum witnesses with an arbitrarily small margin and taking their limit as detailed in source §2.8; all nonzero support has valid bounded radial functions, no finite extrapolation assumption.
 
-```math
--0.8223\;\le\;f\;\le\;-0.69257 .
-```
+The variance intervals use exact C sums and differences. For σ_s² = c_+(0)+c_-(0)+c_+(z)−c_-(z), and σ_K² with both minus, construct curvature from sum of nonnegative C values (safe for signed difference). Exact dyadic/rational bounds encompass every radius in a shell. Negative lower variance is replaced by zero, but required active s/second-family variance lower is strictly positive. For K where lower is zero, use M≤δ^-1/2 and maximum variance; the code's K support avoids zero itself. The log determinants are bounded above with exact C and B lower by monotonicity. Momentum shell measures dq=(q_hi³−q_lo³)/(6π²) and z shell measures 4π(z_hi³−z_lo³)/3 are interval evaluated.
 
-The elementary enclosure is [-0.9807, -0.5306]. The new width is 0.1297, which is 19% of the upper end. This is not a solution of the problem, which asks for 1%.
+## First scale functions
+For K family, evaluate M(√sh,γ_K,0) via even trapezoid sum g∈[-15,15], h=1/4. The analytic strip |Im g|≤2 bound on the normalised integral is m0=exp(2δ+κ(cosh(2√sh)−1))/√δ, since |cos(√sh(x+iy))|≤cosh(2√sh). Error ≤2m0/(exp(4π/h)−1). Omitted sum over |g|≥15+h bounded by the first Gaussian term and geometric ratio exp(−δ(2(15+h)h+h²)/2). Every bound is evaluated with iv. To upper-bound M for all σ²≤sh, use monotonicity of (1−cos y)/y² on [0,2π]: its derivative has sign of u cosu−sin u at u=y/2 (nonpositive since derivative −u sin u≤0 on [0,π]). Thus for |g|≤a=2π/√sh the true M integrand is at most the one at sh. Remaining Gaussian integral is at most 2exp(−δ a²/2)/(δ a√(2π)), the elementary Gaussian tail estimate. For all σ² ∈[sl,sh], σ² log M ≤ max(sl log upper,sh log upper). For earlier coarse pilot, the substitute variance-ratio bound M(σ)≤√(sh/sl)M(√sh) follows directly by t=σg and monotonicity of negative exponent terms divided by variance. Both are mathematically valid.
 
-Both ends are theorems (Theorem A in section 2, Theorem B in section 3) whose right-hand sides are integrals of explicit functions. `run.py` evaluates them with a-priori bounds for all discretisation and rounding errors (section 4). No simulation, no extrapolation in the number of particles and no other uncontrolled step is used. `run.py` needs NumPy, one core, less than 0.5 GB and 20-40 seconds.
+For s family, source Bessel representation M(√sh,γ_s,t)= e^-κ/√δ N(t), κ=(1−δ)/(γ_s sh), N=n0+Σ_{m>0}n_m cos mt, n_m positive, including attenuation e^-m²sh/(2δ) and factor2 for m>0. We evaluate I_m(κ)=Σ_{j≥0} (κ/2)^(2j+m)/(j!(j+m)!) through j=24. The first omitted j=25 term divided by 1−((κ/2)^2/[26(26+m)]) bounds the positive tail. Actual coefficient is enclosed by [partial lower, partial+tail upper] before attenuation, not treated as equal to upper. The m≥13 tail with optional cosh(a m) and m^power multiplier is bounded by I_m≤(κ/2)^m exp((κ/2)^2)/m!, first omitted including attenuation and e^(a m), geometric ratio t exp(a−27sh/(2δ))/14 times (14/13)^power. This yields bounds on real N0,Nπ,N(t), derivatives and entire strip sum, all computed using interval powers; t=κ/2<1 checked. Nπ>0 checked. The substitution x=σg bounds M(σ,t) above by √(sh/sl)M(√sh,t). This majorant is decreasing in t∈[0,π] as convolution of two nonnegative symmetric decreasing functions on the circle (the Gaussian wrapped kernel and e^{κ cos t}), as the source proves. For all σ² therein the source majorant
+σ² log M(σ,t) ≤ sh log Mhat(t)+(sh−sl)(−log Mhat(π))_+
+applies, where log Mhat(t)=−logδ/2−κ+log(sh/sl)/2+log N(t). For the first-scale constant term use upper log N(0) and lower log N(π); both include signed intervals for truncated Fourier tail. Retaining t-dependence gives the upper Θhat_s(t) needed for second scale.
 
-* *Lower end.* The partition function is bounded by a path integral with two time slices. The long-range part of the repulsion becomes a Gaussian average over imaginary potentials. The modulus of the fermion determinant in such a potential is bounded by the distance of two projections (Lemma 1). What remains is a classical Gaussian field with a cosine interaction; it is bounded by a Hölder inequality for Gaussian vectors (Lemma 2), which is used on two scales.
-* *Upper end.* A trial density matrix: the down electrons are in a quasi-free state, and the up electrons are in a quasi-free state that is thinned out near the down electrons.
+## Second scale
+The theorem permits arbitrary nonnegative rational step b; choose dyadic floor of a positive curvature proxy ε aS sh/(1−δ1) * (Σ m² n_m)/N0. Actual derivative need not equal chosen b. Its Fourier construction and exact C2 inequalities are as above. The second-scale integrand from source after replacing Θ_s by Θhat_s has variance upper sh′, exponent θ=(1−δ2)aS sh/[b sh′(1−δ1)], and positive weight exp(−δ2g²/2)*(N(√sh′g)/N0)^θ. We verify Nstrip-co0<co0, with Nstrip=Σ n_m cosh(1.2 m) including tail. Thus N has no zero throughout complex strip |Im t|≤1.2, and |N|≤Nstrip; positive log extends analytically on this simply connected strip. In g coordinates a=1.2/√sh′. The analytic-strip trapezoid normalised absolute integral bound is m0=(Nstrip/N0)^θ/√δ2, with error≤2m0/(exp(2πa/h)−1). Even sum over g=0,…,G in steps h, doubling nonzero terms, directed intervals for all elementary functions. Real N(t) interval includes omitted m≥13 signed tail, strictly positive lower checked; because N has nonnegative coefficients, real N(t)/N0≤1 so clamp upper to1. The omitted sum beyond G has the same positive Gaussian geometric tail formula as K with δ2. The variance-ratio majorant again applies by t=σ′g since log(N(t)/N0)≤0 and exponent coefficient scales inversely with variance; use √(sh′/sl′). Thus the evaluated M2 upper is safe for every shell. Bound σ′² log M2 by max(sl′ log upper,sh′ log upper), multiply positive weight 2b/(1−δ2), and sum shell volumes. 
+The final lower expression is exactly the source theorem A: lower smear const + μ−2T/n times upper P0 −T/n times sum of upper log-determinants, upper K/S terms and upper second term, directed interval. Verify its lower endpoint against exact decimal claim. No assumption about a particular NumPy/BLAS implementation or empirical convergence. This is not Lean formalized and independent mathematical review of the credited analytic theorem remains required.
+
+For refined implementation, conversion of an interval dyadic endpoint from mpmath's exact represented (sign,mantissa,exponent,bitcount) into Fraction is exact integer arithmetic and rejects special/nonfinite endpoint encodings (negative bitcount). The shared kernel matrix uses equality ball(qz)=ball(zq), not symmetry of numerical error: each entry is itself an interval, and the rational jump×edge³ weights and interval norm factor are evaluated independently in each transform. cos(mθ) may be computed by the exact Chebyshev identity c_m=2c_1 c_{m−1}−c_{m−2} in interval arithmetic, after one directed cos(θ); no phase approximation or point-value interpolation is used.
+
+The monotonicity of N(t) on [0,π] also follows directly from the circle heat equation: the Fourier attenuation exp(−m² sh/(2δ1)) is heat evolution of exp(κ cos t), whose derivative −κ sin t exp(κ cos t) is initially nonpositive on [0,π] and zero at both endpoints. Reflection symmetry gives zero endpoint values at later times, and the heat maximum principle preserves nonpositive derivative. Thus the minimum N(π) used in the source majorant has a standard exact argument independent of numerical checks.
+
+---
+# Piecewise-polynomial lower witness extension (optional refinement)
+This extends the exact shell numerical witness of detochenko Theorem A without changing its analytic structure. It is not a separate thermal theorem or a claimed phase result. The constant-shell lower proof remains independently valid.
+
+For each rational radial z cell [l,u], if s or K endpoint intervals have same strict sign and the endpoint lower magnitudes minus h² m2/8 are both strictly positive after downward dyadic rounding, use the affine function L(r) interpolating those two rational lower endpoints instead of flattening to their minimum. The interpolation error theorem gives |s(r)|≥L(r)>0 (or |K| similarly) on the entire cell. Store exact γL(r)² as a quadratic polynomial; if sign/positivity fails use zero. K vanishes on [0,.2). For shell [l,u], its exact radial mass is ∫_l^u r² a(r)dr and moment ∫r⁴a(r)dr, both elementary rational. Store its exact average a_bar=3 mass/(u³−l³) for the previous log integrals. Curvature bound uses actual polynomial mass moments (nonnegative by square), not signed coefficient absolute values.
+
+Theorem A is stated for nonnegative step functions. For a polynomial witness, take nested rational partitions refining each coarse shell, with a_s,n and a_K,n equal to the infimum of each polynomial on each subcell (exact rational because positive squared affine, inf at endpoint). Thus increasing step functions converge pointwise except the finitely many cell boundaries, and are bounded by the polynomial. Choose polynomial b by b(r)=κ_j a_s(r) per coarse cell, κ_j fixed nonnegative exact rational (code chooses b_bar/aS_bar), and use b_n=κ_j a_s,n. Maintain C and C′ exactly fixed. The B± expressions are Fourier integrals against nonnegative 1±cos kernels, hence lowering a_s,a_K,b only lowers B± and B′± pointwise. The exact continuum conditions (2.1),(2.2) for polynomial B upper imply these conditions for every step approximation. Variances determined only by C,C′ stay fixed, with strictly positive lower checked on active s and second-family support. K near-zero excluded as before. In Θ_s and Θ_K the nonnegative witness coefficients occur linearly; bounding the log factor uniformly over a coarse cell allows multiplication by exact radial mass. In the source's upper majorant Θhat_s(t)=a_s(r) times a function depending only on the coarse cell variance bounds, the ratio a_s(r)/b(r) is constant per cell for positive b; for step approximants the same ratio holds exactly wherever nonzero. Thus the second corrected variance integrals have the same cellwise bound and their linear b weight can be integrated by exact radial mass. Dominated convergence applies to bounded compact-support radial witnesses and C,C′, the exact positive denominator reservations and uniform log bounds; it proves the continuum extension as limit of the already valid Theorem A inequalities. No unproved interpolation between the energy results is used.
+
+For positive q the transform of A(r)=a0+a1 r+a2 r² is 4π/q ∫ r A(r) sin(qr) dr. Gaussian/dyadic coefficients are exact rational. Use antiderivatives, writing y=1/q, c=cos(qr), s=sin(qr):
+S1=−r c y+s y²;
+S2=−r² c y+2r s y²+2c y³;
+S3=−r³ c y+3r² s y²+6r c y³−6s y⁴.
+Differentiation confirms dS_m/dr=r^m sin(qr). At shell boundaries accumulate left-minus-right coefficient jumps, including S2(0)=2/q³. At q=0 use exact radial mass. Every sine/cosine and sum is interval arithmetic. Positive mass and moment directly justify curvature bound, even if polynomial coefficients are signed. The q-space inverse transform of C,C′ remains the exact shared ball-kernel step transform. No extra elementary-function assumptions.
+
+The selected lower checker uses the polynomial variant just described, 140 exact radial z cells and 1,420 q cells, rather than the intermediate constant shell witnesses. All finite-volume feasibility checks, tails, and directed elementary operations remain identical in logic.
+
+---
+## New estimate
+Use exactly the definitions and upper-state construction of moussan (credited original upper proof below). In particular D_B(q) = ||B||²−∫_k B(k)B(k−q) is nonnegative, even and bounded above by M=||B||² since B≥0. It is used as a quadratic weight on the Fourier norm with measure d³q/(2π)³. The original subtraction is bounded below by n_y/8 times the squared norm of the Palm mean field after factoring p into the binomial bound, i.e. W(r)=∇h(r) K_h(r,r)/n_y. This follows from the original Palm Jensen and D_{pα}≥D_B argument, which we leave unchanged. Original upper uses a crude constant approximation to K_h/n_y; we instead retain the explicit Gaussian diagonal functions d₂=diag(KhK), d₃=diag(KhKhK). Put A=∇h and W0=A(1+(d₂+d₃)/n_y).
+  
+By the positive operator inequality 0≤K^(1/2) h K^(1/2)≤λ I with λ<1, its Neumann series gives the pointwise error
+0≤K_h(r,r)−n_y−d₂(r)−d₃(r)≤d₄(r)/(1−λ), d₄=diag(KhKhKhK)≥0.
+This follows first for finite volume (positive definite kernel diagonal, or mollified point evaluation), then by the same Gaussian limit as the preceding proof.
+Thus by Parseval and D_B≤M,
+||W−W0||_{D_B} ≤ sqrt(M ∫ |A|² d₄² dr)/(n_y(1−λ)) = R.
+Cauchy-Schwarz and reverse triangle now give
+||W||_{D_B} ≥ ||W0||_{D_B}−R ≥ Re⟨A,W0⟩_{D_B}/||A||_{D_B}−R.
+The program checks the RHS is strictly positive and subtracts n_y/8 times its square. This bound rests on the same nonnegative weight and Palm Jensen inequality as the credited source, not an independent empirical estimate of its kinetic energy.
+  
+All terms are integrals of radial Gaussians: a vector r_i e^{-p |r|²} has Fourier transform −i q_i (π/p)^{3/2} e^{−q²/(4p)}/(2p) in unnormalised convention `∫e^{−iq·r}dr`. For real radial coefficients the −i phase cancels in the cross-product. (The source uses ∇h as r times dh(|r|²), dh coefficient −2p h_p.) The weighted cross/norm moment for scalar Gaussian polynomial G(t) from the two vector amplitudes is
+(2π)^(−3)∫_{R³} q² G(q²) [M−Σ_u c_u e^{−u q²}] dq,
+where c_u is the exact Gaussian convolution coefficient of B with itself, u=pq/(p+q). These are evaluated analytically by the source Gaussian second-moment formula, with 110-digit interval arithmetic, exact rational exponents and interval powers. Even if some Gaussian coefficients have negative signs, the original binomial polynomial B is pointwise nonnegative in X≥0, and signed sums are enclosed by interval operations; no coefficient positivity is assumed. Order m=20 for B is valid since it is a partial series of pα as in original proof. The remainder bound above is an explicit integral of dh² d₄² times r². No new integral tails or stochastic estimates are required.
+
+## Minor clarification of the inherited thermodynamic step
+The sign-shift in the periodic Coulomb kernel is harmless at order O(1/L) per volume since Var(N)=O(V), not only Var(N)=o(V²). In the credited trial state this stronger statement follows from the actual two-point estimates: the subtracted down-down density is −K², the up-up bound is (n_x²−K_X²)(g−1)−K_X², and the mixed term is n_x n_y(g_xy−1). The Gaussian upper envelopes for g−1 and g_xy−1 established in credited Determinantal Estimates have uniformly bounded L¹ norms on centred cubes, with finite-volume periodised Gaussian analogues. Since total density-pair integrals give Var(N)−EN, this yields Var(N)≤CV. This supplies the stated finite shift error. We are not inferring a thermodynamic limit from finite estimates alone.
+
+## Additional nonnegative gradient-trace correction
+Let A_i=K(hK)^i for i≥0, so A_i≥0 as K^(1/2)(K^(1/2)hK^(1/2))^i K^(1/2). The source same tilted derivative pair term is minus ∑_s Tr K_h D_s K_h D_s with D_s=∂_s h (self-adjoint multiplication). Since Tr A_i D_s A_j D_s=||A_i^(1/2) D_s A_j^(1/2)||_HS²≥0, we can expand the positive K_h sum and retain any finite collection of pairs, including the original (0,0), (0,1), and their symmetric partners. New extras (0,2),(1,1),(0,3),(1,2),(1,3),(2,2) with multiplicity two for unequal indices each increase this nonnegative subtraction. Each exact Gaussian gradient chain is D,h^j,D,h^i; the coordinate insertion in the Gaussian moment is x_0·x_{j+1}, so the same rational elimination returns 3(M^{-1})_{0,j+1}/2. The verifier checks that each added contribution is strictly positive before subtracting it. No unbounded residual sum is needed in this direction.
+
+## Fourth-order Fredholm correlation correction without large quadrature
+In the credited two-centre formula, denote A=h(y), B=h(y-r), C=AB, D=A+B-C, with positive lifted X_A,X_B,X_C. The old upper logarithm ψ_old of g retained the exact first three power traces and bounded all m≥4 by λ/(1−λ) tr AAC. Instead retain the exact fourth summand
+p4=(tr X_A^4+tr X_B^4−tr X_D^4)/4.
+Expand the fourth power as signed words in A,B,C; words related by cyclic rotations (trace identity), reversal (real self-adjoint factors), and A↔B (exchange of centers by reflection) have exactly identical Gaussian integral functions of |r|. The code enumerates all 3^4 words, drops pure A and pure B cancellation, and groups by these transformations with exact integer multiplicities. For m≥5, the same McCarthy trace superadditivity and trace convexity estimate used in the original upper proof gives tail λ/(1−λ) tr AAAC. Indeed each summand ≤tr X_A^(m−1) X_C and X_A≤λI, so this is bounded by λ^(m−4) tr X_A^3 X_C. The fourth summand itself ≤λ tr AAC and tr AAAC≤λ tr AAC, hence the new ψ_new≤ψ_old pointwise. Both ψ are exact finite signed Gaussian sums. Let Δ=ψ_old−ψ_new≥0 and C0=Σ|coefficients of ψ_new| (a directed upper). Thus e^ψold−e^ψnew=e^ψnew(e^Δ−1)≥e^(-C0)Δ. The nonnegative energy weight is π[n_x²−K_X²+T√t K_X²] with t=|r|², as in the source. Without rerunning quadrature on the large new sum, simply subtract the provable improvement
+π e^(-C0) ∫_0^∞ [n_x²−K_X²+T√t K_X²] Δ(t) dt
+from the original upper quadrature bound. All unweighted and √t Gaussian moments are analytic 1/p and √π/(2 p^(3/2)). Each exponent exact and every coefficient interval enclosed. The program checks the resulting correction strictly positive; its verified magnitude is approximately 44.0700443 microhartree per electron. A direct numerical interval integration of the complete fourth-order new ψ independently yielded an even larger correction (~59.001 µHa/e), but we do not use that more expensive result in this checker.
+
+---
+## Credited original lower analytic theorem
 
 ## 1. Setting
 
@@ -285,311 +346,213 @@ Where $`b(z)=0`$ we use $`\Theta_s(z,X)-\Theta_s(z,0)\le0`$. So $`𝔼\,e^{-W_a}
 
 $`B_\pm`$ and $`B'_\pm`$ do not depend on $`L`$, and $`C_\pm,C'_\pm`$ are step functions, so $`w_L\to w`$. In 2.6 we have assumed $`a_s\le s_L^2`$, $`a_K\le K_L^2`$ and $`a_K=0`$ near $`z=0`$. In general $`s_L\to s`$ and $`K_L\to K`$ uniformly on bounded sets, so there are $`\epsilon_L\to0`$ such that $`(a_s-\epsilon_L)_+\le s_L^2`$ and $`(a_K-\epsilon_L)_+\le K_L^2`$ on the supports. We use these smaller step functions, and set the second one to 0 for $`|z|\lt\epsilon_L`$. $`B_\pm`$ increases with $`a_s`$ and $`a_K`$, so (2.1) and (2.2) remain true. In the limit $`\epsilon_L\to0`$ the value of $`w`$ is the one for $`a_s`$ and $`a_K`$, because $`\sigma^2\ln M(\sigma,\gamma,t)`$ is bounded for bounded $`\sigma`$ and all terms are continuous in $`a_s,a_K`$. This proves Theorem A. ∎
 
-## 3. Upper bound
-
-### 3.1 Trial states with a fluctuating number of electrons
-
-Let $`H=\bigoplus_NH_N`$ act on the Fock space of electrons with spin on $`\Lambda`$, with (1.1) for every $`N`$ at fixed $`L`$, and let $`𝒩`$ be the number operator.
-
-**Lemma 3.** For a sequence $`L\to\infty`$ let $`\Gamma_L`$ be density matrices on Fock space with finite kinetic energy that commute with $`𝒩`$. If $`\langle 𝒩\rangle/V\to n`$ and $`\mathrm{Var}\,𝒩=o(V^2)`$, then
-
-```math
-n f\;\le\;\liminf_{L\to\infty}\frac1V\Big(\mathrm{Tr}\,\Gamma_LH+T\,\mathrm{Tr}\,\Gamma_L\ln\Gamma_L\Big).
-```
-
-*Proof.* Let $`F(N,L)=-T\ln\mathrm{Tr}\,e^{-\beta H_N}`$ with the trace over all antisymmetric functions of $`N`$ electrons with spin, and $`p_N`$ the distribution of $`𝒩`$ in $`\Gamma_L`$. Gibbs' variational principle in every sector gives $`\mathrm{Tr}\,\Gamma_LH+T\,\mathrm{Tr}\,\Gamma_L\ln\Gamma_L\ge\sum_Np_NF(N,L)+T\sum_Np_N\ln p_N`$. The last sum is at least $`-\frac12\ln\big(2\pi e(\mathrm{Var}\,𝒩+\frac1{12})\big)=o(V)`$. We show $`\sum p_NF(N,L)\ge nfV-o(V)`$.
-
-(a) $`N`$ even, $`L=L_N=(N/n)^{1/3}`$. $`H_N`$ does not act on the spin, and every multiplet of total spin $`S`$ contributes equally to all $`|S_z|\le S`$. So the partition function for fixed $`S_z`$ is largest for $`S_z=0`$, and $`F(N,L_N)\ge F_N-T\ln(N+1)=Nf-o(N)`$.
-
-(b) $`N`$ even, $`|N-nV|\le\epsilon V`$. Let $`\alpha=L/L_N`$. By scaling, $`F(N,L)=\Phi_N(\alpha^{-2},\alpha^{-1})`$ with $`\Phi_N(t,v)=-T\ln\mathrm{Tr}\,e^{-\beta(t𝒯_N+vU)}`$ in the box of side $`L_N`$. $`\Phi_N`$ is concave. For $`t,v\in[\frac14,4]`$ we have $`|\Phi_N|\le C_0N`$, from below by (2.6) and from above by the Gibbs-Bogoliubov inequality with the ideal gas. So $`\Phi_N`$ has a Lipschitz constant $`C_0N`$ on $`[\frac12,2]^2`$, and $`F(N,L)\ge F(N,L_N)-C_0N|\alpha-1|\ge nfV-C_0\epsilon V-o(V)`$.
-
-(c) $`N`$ odd, $`|N-nV|\le\epsilon V`$. Let $`\Gamma`$ be the Gibbs state, $`\Gamma'`$ its partial trace over one electron and $`\gamma`$ its one-electron density matrix with trace 1. The kinetic energy of $`\Gamma'`$ is $`1-\frac1N`$ times that of $`\Gamma`$, the pair energy is $`1-\frac2N`$ times that of $`\Gamma`$, and the entropies satisfy $`S(\Gamma)\le S(\Gamma')+S(\gamma)`$. With (2.6) this gives $`F(N-1,L)\le F(N,L)-\mathrm{Tr}\,\gamma 𝒯_1+TS(\gamma)+C_0\le F(N,L)+T\ln\mathrm{Tr}\,e^{-\beta 𝒯_1}+C_0=F(N,L)+O(\ln V)`$, so (b) holds for odd $`N`$ as well.
-
-(d) For all $`N`$ we have $`F(N,L)\ge-C_0(V+N^{4/3}V^{-1/3})\ge-C_0V(1+(N/V)^2)`$ by (2.6) and $`\mathrm{Tr}\,e^{-\beta 𝒯_N}\le\prod_k(1+e^{-\beta k^2/2})^2`$. Since $`\mathrm{Var}(𝒩/V)\to0`$, the sum of $`p_NV(1+(N/V)^2)`$ over $`|N-nV|>\epsilon V`$ is $`o(V)`$.
-
-Now let $`L\to\infty`$ and then $`\epsilon\to0`$. ∎
-
-### 3.2 The trial state
-
-The data are positive functions $`f_Y(k)`$, $`f_X(k)`$, $`h(r)`$ that are finite sums of Gaussians (coefficients of both signs are allowed for $`f_Y`$ and $`f_X`$), with $`f_Y\lt1`$ and $`h(r)\le h(0)\lt1`$. Let $`\chi=-\ln(1-h)`$.
-
-Let $`y_1,y_2,\dots`$ be the determinantal point process on $`ℝ^3`$ with the kernel $`K_Y(x-y)`$, $`K_Y(r)=\int_kf_Y(k)\cos(k\cdot r)`$. Its density is $`\nu_Y=K_Y(0)`$; these are the positions of the down electrons. Put
-
-```math
-P(x)=\prod_j\big(1-h(x-y_j)\big),\qquad p=𝔼\,P,\qquad\rho=P/p,\qquad\hat f=f_X/p,
-```
-
-```math
-K_X(r)=\int_kf_X(k)\cos(k\cdot r),\qquad\nu_X=K_X(0).
-```
-
-$`\nu_X`$ will be the density of the up electrons. We require $`\nu_X+\nu_Y=n`$ and $`\sup\hat f\lt1`$. Let $`g(r)=𝔼\,\rho(0)\rho(r)`$, and define $`g_{XY}`$ by $`𝔼\,\rho(0)\sum_j\psi(y_j)=\nu_Y\int g_{XY}\psi`$ for test functions $`\psi`$. Finally let
-
-```math
-\kappa=\frac14\int_k\frac{\hat f^2}{1-\hat f},\qquad A_Y=\int_k\Big[\frac{k^2}2f_Y+T\big(f_Y\ln f_Y+(1-f_Y)\ln(1-f_Y)\big)\Big]-\frac12\int\frac{K_Y(r)^2}r,
-```
-
-```math
-A_X=\int_k\Big[\frac{k^2}2f_X+T f_X\ln f_X\Big]-T\nu_X-\frac12\int\frac{K_X(r)^2}r .
-```
-
-**Theorem B.**
-
-```math
-nf\;\le\;A_Y+A_X+T\nu_X𝔼[\rho\ln\rho]+T\sum_{m\ge3}\frac{𝔼[P^m]}{m(m-1)}\int_k\hat f^m+\frac T2\int K_X^2\,g+G
-```
-
-```math
-\qquad\qquad+\;\frac12\int\frac{\nu_X^2-K_X(r)^2}r\,\big(g(r)-1\big)+\nu_X\nu_Y\int\frac{g_{XY}(r)-1}r ,\qquad(3.1)
-```
-
-```math
-G=\frac{\nu_X}8\,𝔼\Big[\rho\,\Big|\sum_j\nabla\chi(y_j)\Big|^2+\rho\sum_j|\nabla\chi(y_j)|^2\Big]+\frac\kappa2\,𝔼\Big[P^2\sum_j|\nabla\chi(y_j)|^2\Big],
-```
-
-*where $`P,\rho`$ in $`G`$ are taken at $`x=0`$, and where $`1/p`$ (in $`\hat f=f_X/p`$) and every average over the down electrons are replaced by their upper bounds from 3.6 and 3.7.*
-
-(The inequality is also true with the averages themselves, but this is not needed.)
-
-*Definition of the state.* On the torus the momenta are restricted to $`\Lambda^*`$, $`h`$ is replaced by $`\sum_lh(x+Ll)`$, and $`\hat f`$ is set to 0 for $`|k|>L`$. All quantities below change by amounts that tend to 0 faster than any power of $`L`$, and we do not change the notation. Let $`ℱ_\downarrow`$ and $`ℱ_\uparrow`$ be the Fock spaces over $`L^2(\Lambda)`$ for the two spins, and $`𝔥`$ the finite-dimensional space spanned by $`e^{ik\cdot x}`$, $`|k|\le L`$. $`\hat f`$ also denotes the operator that multiplies by $`\hat f(k)`$ in momentum space. For a configuration $`Y`$ of down electrons let
-
-```math
-\tau_Y=\hat f^{1/2}P\hat f^{1/2},\qquad 0\le\tau_Y\le\hat f\lt1,
-```
-
-```math
-v_Y:𝔥\to L^2(\Lambda)\oplus 𝔥,\qquad v_Ye=\big(P^{1/2}\hat f^{1/2}e,\;(1-\tau_Y)^{1/2}e\big).
-```
-
-$`v_Y^*v_Y=1`$. Let $`(e_a)`$ be an orthonormal basis of $`𝔥`$ that consists of real functions, and let $`\Omega_Y\in ℱ_\uparrow\otimes ℱ(𝔥)`$ be the Slater determinant of the orthonormal vectors $`v_Ye_a`$. It is normalised, real, and symmetric in $`y_1,y_2,\dots`$. Let $`\Gamma^Y`$ be the quasi-free density matrix on $`ℱ_\downarrow`$ with the momentum distribution $`f_Y`$. The map $`(𝒰\Psi)(Y)=\Psi(Y)\Omega_Y`$ is an isometry from $`ℱ_\downarrow`$ to $`ℱ_\downarrow\otimes ℱ_\uparrow\otimes ℱ(𝔥)`$. The trial state is
-
-```math
-\Gamma=\mathrm{Tr}_{ℱ(𝔥)}\hat\Gamma,\qquad\hat\Gamma=𝒰\,\Gamma^Y\,𝒰^* .
-```
-
-$`\Omega_Y`$ has the fixed total particle number $`\dim 𝔥`$, so $`\Gamma`$ commutes with the numbers of up and down electrons. In $`\Gamma`$ the positions of the down electrons are distributed like the determinantal process. Given $`Y`$, the up electrons are in the state $`\Gamma_Y=\mathrm{Tr}_{ℱ(𝔥)}|\Omega_Y\rangle\langle\Omega_Y|`$. This is the quasi-free state with the one-particle density matrix $`\gamma_Y=P^{1/2}\hat fP^{1/2}`$. Its density is $`\frac{\nu_X}pP(x)=\nu_X\rho(x)`$.
-
-*Lemma 3 applies.* $`\langle 𝒩\rangle/V\to\nu_X+\nu_Y=n`$. The variance of the number of down electrons is $`\sum f_Y(1-f_Y)=O(V)`$. The variance of the number of up electrons is at most its mean value plus $`\nu_X^2\iint(g(x-x')-1)`$. This is $`o(V^2)`$ because $`g`$ is bounded and $`g(r)\to1`$ for $`|r|\to\infty`$ uniformly in $`L`$: up to a small error in the mean, $`P(0)`$ and $`P(r)`$ depend only on the points in two fixed balls around $`0`$ and $`r`$, and for a determinantal process with a decaying kernel the correlation between two such regions tends to 0 with the distance.
-
-### 3.3 Entropy
-
-$`\hat\Gamma`$ has the same nonzero eigenvalues as $`\Gamma^Y`$. Hence, with the relative entropy $`D(\rho_1\|\rho_2)=\mathrm{Tr}\,\rho_1(\ln\rho_1-\ln\rho_2)`$ and the identity on the finite-dimensional space $`ℱ(𝔥)`$, $`S(\Gamma)-S(\Gamma^Y)=D(\hat\Gamma\,\|\,\Gamma\otimes1)`$. The relative entropy does not increase under restriction to the subalgebra of operators that are diagonal in $`Y`$ (Lindblad, Uhlmann). There the two states have the densities $`\varrho(Y)|\Omega_Y\rangle\langle\Omega_Y|`$ and $`\varrho(Y)\Gamma_Y\otimes1`$ with $`\varrho(Y)=\Gamma^Y(Y,Y)`$. The first one is pure for every $`Y`$, so its relative entropy is $`-𝔼\langle\Omega_Y,(\ln\Gamma_Y\otimes1)\Omega_Y\rangle=𝔼\,S(\Gamma_Y)`$, and
-
-```math
-S(\Gamma)\;\ge\;S(\Gamma^Y)+𝔼\,S(\Gamma_Y).\qquad(3.2)
-```
-
-$`-S(\Gamma^Y)/V`$ gives the entropy term of $`A_Y`$. For the quasi-free state $`\Gamma_Y`$ we have $`-S(\Gamma_Y)=\mathrm{Tr}[\gamma_Y\ln\gamma_Y+(1-\gamma_Y)\ln(1-\gamma_Y)]`$ and $`(1-x)\ln(1-x)=-x+\sum_{m\ge2}x^m/(m(m-1))`$. The Araki-Lieb-Thirring inequality $`\mathrm{Tr}(P^{1/2}\hat fP^{1/2})^m\le\mathrm{Tr}\,P^m\hat f^m`$, $`m\ge1`$, is an equality for $`m=1`$. So it can be differentiated there:
-
-```math
-\mathrm{Tr}\,\gamma_Y\ln\gamma_Y\le\mathrm{Tr}\,P\,\hat f\ln\hat f+\mathrm{Tr}\,\hat f\,P\ln P .
-```
-
-For $`m=2`$ we keep $`\mathrm{Tr}\,\gamma_Y^2=\iint P(x)P(x')\hat f(x-x')^2`$ with the kernel $`\hat f(x-x')=K_X(x-x')/p`$, and for $`m\ge3`$ we use the inequality. After division by $`V`$ and with $`f_X=p\hat f`$, $`P=p\rho`$,
-
-```math
--\frac1V𝔼\,S(\Gamma_Y)\le\int_kf_X\ln f_X+\nu_X𝔼[\rho\ln\rho]-\nu_X+\frac12\int K_X^2g+\sum_{m\ge3}\frac{𝔼[P^m]}{m(m-1)}\int_k\hat f^m .
-```
-
-### 3.4 Kinetic energy
-
-*Up electrons.* The sum of $`\frac12\|\nabla(P^{1/2}\hat f^{1/2}e_a)\|^2`$ over $`a`$ has a cross term $`\frac14\int\nabla P\cdot\nabla\hat f(x,x)=0`$. So the kinetic energy per volume is $`\int_k\frac{k^2}2f_X+\frac12\nu_X𝔼|\nabla\rho^{1/2}|^2`$, and $`|\nabla\rho^{1/2}|^2=\frac14\rho\,|\sum_j\nabla\chi(x-y_j)|^2`$. This is the first term of $`G`$.
-
-*Down electrons.* Let $`\Psi`$ be an eigenfunction of $`\Gamma^Y`$. Since $`\Omega_Y`$ is real and normalised, $`\langle\Omega_Y,\nabla_{y_j}\Omega_Y\rangle=0`$ and $`\|\nabla_{y_j}(\Psi\Omega_Y)\|^2=|\nabla_{y_j}\Psi|^2+|\Psi|^2\|\nabla_{y_j}\Omega_Y\|^2`$. So the kinetic energy is that of $`\Gamma^Y`$ plus $`\frac12𝔼\sum_j\|\nabla_{y_j}\Omega_Y\|^2`$. Let $`\partial`$ be a derivative with respect to one coordinate of $`y_j`$. For a Slater determinant of real orthonormal vectors $`\|\partial\Omega_Y\|^2\le\sum_a\|\partial v_Ye_a\|^2=\|\partial v_Y\|_{HS}^2`$, that is
-
-```math
-\|\partial\Omega_Y\|^2\le\|(\partial P^{1/2})\hat f^{1/2}\|_{HS}^2+\|\partial(1-\tau_Y)^{1/2}\|_{HS}^2 .
-```
-
-The first term is $`\frac{\nu_X}p\int(\partial P^{1/2})^2dx`$. In the second one let $`a=1-\tau_Y\ge a_0=1-\hat f`$. The operator $`Z=\partial a^{1/2}`$ solves $`a^{1/2}Z+Za^{1/2}=\partial a`$, so $`\|Z\|_{HS}^2=\langle\partial a,(ℒ_a+ℛ_a)^{-2}\partial a\rangle`$, where $`ℒ_a,ℛ_a`$ are the commuting operators of left and right multiplication by $`a^{1/2}`$ on the Hilbert-Schmidt operators. The quadratic form
-
-```math
-\langle X,(ℒ_a+ℛ_a)^2X\rangle=\mathrm{Tr}\,X^*aX+\mathrm{Tr}\,X^*Xa+2\,\mathrm{Tr}\,X^*a^{1/2}Xa^{1/2}
-```
-
-is increasing in $`a`$, because $`a\mapsto a^{1/2}`$ is operator monotone and $`\mathrm{Tr}\,X^*cXc`$ increases with $`c\ge0`$. So $`a`$ can be replaced by $`a_0`$, which is diagonal in momentum space. $`\partial a=-\hat f^{1/2}(\partial P)\hat f^{1/2}`$ has the matrix elements $`-V^{-1}\hat f(k)^{1/2}\hat f(k')^{1/2}\,\widehat{\partial P}(k-k')`$. With $`(\sqrt x+\sqrt y)^2\ge4\sqrt{xy}`$ and $`2\alpha\alpha'\le\alpha^2+\alpha'^2`$ for $`\alpha=\hat f(1-\hat f)^{-1/2}`$,
-
-```math
-\|Z\|_{HS}^2\le\sum_{k,k'}\frac{\hat f(k)\hat f(k')\,|\widehat{\partial P}(k-k')|^2}{V^2\big(\sqrt{1-\hat f(k)}+\sqrt{1-\hat f(k')}\big)^2}\le\frac1{4V}\sum_k\frac{\hat f(k)^2}{1-\hat f(k)}\int(\partial P)^2dx\;\to\;\kappa\int(\partial P)^2dx .
-```
-
-Finally $`|\nabla_{y_j}P^{1/2}|^2=\frac14P|\nabla\chi(x-y_j)|^2`$ and $`|\nabla_{y_j}P|^2=P^2|\nabla\chi(x-y_j)|^2`$. This gives the other two terms of $`G`$.
-
-### 3.5 Interaction energy and the limit
-
-By Wick's theorem the pair density of the up electrons for given $`Y`$ is $`P(x)P(x')(\nu_X^2-K_X(x-x')^2)/p^2`$. So the pair densities, averaged over $`Y`$, are $`(\nu_X^2-K_X^2)g`$ for two up electrons, $`\nu_Y^2-K_Y^2`$ for two down electrons and $`\nu_X\nu_Yg_{XY}`$ for each order of an up and a down electron. Let $`\Delta(r)`$ be their sum minus $`n^2`$. Since $`\int\varphi=0`$, the interaction energy per volume is, up to $`o(1)`$,
-
-```math
-\frac12\int_\Lambda\varphi\,\Delta=\frac12\int_\Lambda\Big(\varphi+\frac{C_0}L\Big)\Delta-\frac{C_0}{2L}\int_\Lambda\Delta .
-```
-
-Up to $`o(1)`$ we have $`\int_\Lambda\Delta=(\mathrm{Var}\,𝒩-\langle 𝒩\rangle)/V\ge-n`$, so the last term is at most $`o(1)`$. $`\varphi+C_0/L`$ is nonnegative and at most $`C_0'/|x|`$ in the cube. In the first term, and in $`\frac T2\int K_X^2g`$, the functions $`g`$ and $`g_{XY}`$ have nonnegative coefficients. So we can insert the upper bounds from 3.6 and 3.7, which hold on the torus as well. They and all other terms converge for $`L\to\infty`$, with Gaussian majorants. Together with 3.3, 3.4 and Lemma 3 this proves Theorem B. ∎
-
-### 3.6 Averages over the down electrons
-
-Let $`f_*=\sup f_Y`$ and $`\lambda=f_*\,h(0)\lt1`$. For a function $`D`$ let $`X_D=K_Y^{1/2}DK_Y^{1/2}`$, where $`K_Y`$ is the convolution operator and $`D`$ the multiplication operator, and
-
-```math
-\langle D_1D_2\dots D_m\rangle=\mathrm{Tr}\,K_YD_1K_YD_2\cdots K_YD_m,\qquad t_m(D)=\langle D\cdots D\rangle=\mathrm{Tr}\,X_D^m .
-```
-
-We have $`0\le X_h\le\lambda`$. For $`0\le D\le1`$ the determinantal process satisfies
-
-```math
-𝔼\prod_j\big(1-D(y_j)\big)=\det(1-X_D)=\exp\Big\{-\sum_{m\ge1}\frac{t_m(D)}m\Big\}.\qquad(3.3)
-```
-
-*Mean values of powers of $`P`$.* Let $`t_m=t_m(h)`$ and $`h_m=1-(1-h)^m`$, so that $`P(0)^m=\prod_j(1-h_m(y_j))`$. Since $`0\le t_{m+1}\le\lambda t_m`$,
-
-```math
-\ln\frac1p\;\le\;\ell:=t_1+\frac{t_2}2+\frac{t_3}3+\frac{\lambda t_3}{4(1-\lambda)},\qquad 𝔼[P^m]\le\exp\big\{-t_1(h_m)-\tfrac12t_2(h_m)\big\}.\qquad(3.4)
-```
-
-*The weighted process.* The down electrons with the weight $`\rho=P(0)/p`$ form the determinantal process with the kernel $`(1-h)^{1/2}K_h(1-h)^{1/2}`$, where $`K_h=K_Y(1-hK_Y)^{-1}=\sum_{m\ge0}K_Y(hK_Y)^m`$. These are positive operators. On the diagonal the term with $`m+1`$ is at most $`\lambda`$ times the term with $`m`$ for $`m\ge1`$. So $`d_-(y)\le K_h(y,y)\le d_+(y)`$ with
-
-```math
-d_-=\nu_Y+D_2+D_3,\qquad d_+=\nu_Y+D_2+\frac{D_3}{1-\lambda},\qquad(3.5)
-```
-
-$`D_2=K_Y^2*h`$ and $`D_3(y)=\iint K_Y(y-a)h(a)K_Y(a-b)h(b)K_Y(b-y)\,da\,db`$. Hence
-
-```math
-𝔼[\rho\ln\rho]=\ln\frac1p-\int\chi(1-h)K_h(y,y)\,dy\;\le\;\ell-\int\chi\,(1-h)\,d_- ,\qquad g_{XY}\le(1-h)\,\frac{d_+}{\nu_Y} .\qquad(3.6)
-```
-
-*Gradient terms.* $`𝔼\,\rho\sum_j|\nabla\chi(y_j)|^2=\int|\nabla\chi|^2(1-h)K_h(y,y)\,dy\le F_1`$ with $`F_1=\int\frac{|\nabla h|^2}{1-h}d_+`$. The pairs $`i\ne j`$ in $`|\sum_j\nabla\chi(y_j)|^2`$ contribute
-
-```math
-\Big|\int\nabla h(y)K_h(y,y)\,dy\Big|^2-\iint\nabla h(y)\cdot\nabla h(y')K_h(y,y')^2dy\,dy' .
-```
-
-The first term is 0 by symmetry. The second one is $`-\sum_\alpha\mathrm{Tr}\,K_hD_\alpha K_hD_\alpha`$ with $`D_\alpha=\partial_\alpha h`$. The trace $`\mathrm{Tr}\,cD_\alpha cD_\alpha`$ increases with $`c\ge0`$, and $`K_h\ge K_Y`$. So the pairs contribute at most $`-F_2`$ with $`F_2=\iint\nabla h(y)\cdot\nabla h(y')K_Y(y-y')^2`$. The weight $`P^2`$ is treated like $`P`$ with $`h_2`$ in place of $`h`$. This gives
-
-```math
-G\le\frac{\nu_X}8(2F_1-F_2)+\frac\kappa2\,𝔼[P^2]\int|\nabla h|^2\,d_+^{(2)},\qquad(3.7)
-```
-
-where $`d_+^{(2)}`$ is $`d_+`$ with $`h_2`$ in place of $`h`$, and $`\lambda_2=f_*h_2(0)`$ in place of $`\lambda`$.
-
-### 3.7 The function g
-
-Fix $`r`$ and let $`A(y)=h(y)`$, $`B(y)=h(y-r)`$, $`C=AB`$ and $`D=A+B-C`$, so that $`P(0)P(r)=\prod_j(1-D(y_j))`$. By (3.3)
-
-```math
-\ln g(r)=-\sum_{m\ge1}\frac1m\big[\mathrm{Tr}\,X_D^m-\mathrm{Tr}\,X_A^m-\mathrm{Tr}\,X_B^m\big].
-```
-
-The terms $`m\le3`$ are expanded. For $`m\ge4`$ we use $`D=A+(B-C)`$ with $`B-C\ge0`$. McCarthy's inequality $`\mathrm{Tr}\,(X+Y)^m\ge\mathrm{Tr}\,X^m+\mathrm{Tr}\,Y^m`$ for $`X,Y\ge0`$ and the convexity of $`X\mapsto\mathrm{Tr}\,X^m`$ give
-
-```math
-\mathrm{Tr}\,X_A^m+\mathrm{Tr}\,X_B^m-\mathrm{Tr}\,X_D^m\le\mathrm{Tr}\,X_B^m-\mathrm{Tr}\,(X_B-X_C)^m\le m\,\mathrm{Tr}\,X_B^{m-1}X_C\le m\,\lambda^{m-3}\,\langle BBC\rangle .
-```
-
-By the symmetry $`A\leftrightarrow B`$ we have $`\langle BBC\rangle=\langle AAC\rangle`$ and so on, and therefore $`g(r)\le e^{\psi(r)}`$ with
-
-```math
-\psi=\nu_Y\!\int\!C-\langle AB\rangle+2\langle AC\rangle-\tfrac12\langle CC\rangle-2\langle AAB\rangle
-```
-
-```math
-\qquad+\Big(2+\frac\lambda{1-\lambda}\Big)\langle AAC\rangle+2\langle ABC\rangle-2\langle ACC\rangle+\tfrac13\langle CCC\rangle .\qquad(3.8)
-```
-
-In (3.1) the functions $`K_X^2`$ and $`\nu_X^2-K_X^2`$ are nonnegative, so $`g`$ may be replaced by $`e^\psi`$.
-
-## 4. Numerical evaluation
-
-### 4.1 Rounding
-
-Double precision has the unit roundoff $`2^{-53}`$. The program assumes that NumPy's elementary functions have errors of a few units in the last place. The radial Fourier integrals of step functions are finite sums $`\sum_j\mathrm{const}\cdot e_j^3\,\frac{\sin x_j-x_j\cos x_j}{x_j^3}\,\Delta_j`$ over the edges $`e_j`$ of the shells, where $`\Delta_j`$ is the jump of the function and $`x_j=|q|e_j`$ or $`|z|e_j`$. The program computes the sum of the absolute values, bounds the error by $`2\cdot10^{-14}+3\cdot10^{-16}\cdot(\text{number of terms}+20)`$ times this sum, checks that this is below $`10^{-10}`$, and widens all values of $`B_\pm,B'_\pm`$ and $`\sigma^2`$ by $`10^{-10}`$ in the unfavourable direction. The values of $`|K|`$ and $`|s|`$ are lowered by $`10^{-13}`$. The conditions (2.1) and (2.2) are satisfied with a relative reserve of $`10^{-12}`$ to $`10^{-11}`$ and are checked at run time. All other sums have terms with relative errors below $`10^{-12}`$ and sums of absolute values below 100. Each end of the final interval is moved outwards by $`10^{-8}`$, and then the claimed decimal numbers are compared with it.
-
-### 4.2 Trapezoidal sums
-
-If $`F`$ is analytic for $`|\mathrm{Im}\,x|\le a`$ and $`\int|F(x+iy)|dx\le m_0`$ for all $`|y|\le a`$, then the trapezoidal sum with step $`\eta`$ over the whole line has an error of at most $`2m_0/(e^{2\pi a/\eta}-1)`$. This is used three times.
-
-(i) $`K(z)`$, $`s(z)`$ and $`\int_k\ln(1+e^{-\beta(k^2/2-\mu)})=\frac\beta{6\pi^2}\int_0^\infty k^4f_\mu dk`$ are integrals of even functions of $`k\in ℝ`$. Here $`\eta=0.02`$ and $`a=\frac12`$. Let $`\omega=\beta(k^2/2-\mu)`$. For $`|\mathrm{Im}\,k|\le\frac12`$ the number $`1+e^\omega`$ can only have a modulus below 1 if $`|\mathrm{Im}\,\omega|>\pi/2`$, that is $`|\mathrm{Re}\,k|>\pi T`$; but then $`\mathrm{Re}\,\omega>1.6`$. So $`|1+e^\omega|\ge\max(1,e^{\mathrm{Re}\,\omega}-1)`$, the functions are analytic, and the error is below $`10^{-50}`$. The sums end at $`k=13.98`$; the rest is below $`10^{-80}`$.
-
-(ii) $`M(\sigma_K,\gamma_K,0)`$ is computed with $`\eta=\frac14`$ and $`|g|\le15`$. For $`|\mathrm{Im}\,g|\le2`$ the integrand is at most $`e^{-\delta_1(\mathrm{Re}\,g)^2/2}`$ times $`\exp\{2\delta_1+\frac{1-\delta_1}{\gamma_K\sigma^2}(\cosh2\sigma-1)\}\lt20`$. The error is below $`10^{-18}`$; the program adds $`10^{-10}`$.
-
-(iii) The integral in $`\Theta'`$ is computed with $`\eta=0.1`$ and $`|g|\le30`$. By (2.12) $`M(\sigma_s,\gamma_s,t)`$ is a constant times $`N(t)=\sum_{m\ge0}n_m\cos mt`$ with $`n_m>0`$. The program checks $`\sum_{m\ge1}n_m\cosh(1.2m)\le0.8\,n_0`$. So $`N`$ has no zeros for $`|\mathrm{Im}\,t|\le1.2`$, and $`|N(t)|\le N(1.2\,i)`$ there. The integrand is $`e^{-\delta_2g^2/2}(N(\sigma'g)/N(0))^\theta`$ with the exponent $`\theta`$ from 4.3. With $`a=1.2/\sigma'>1.89`$ and the checked inequality $`\theta\ln(N(1.2\,i)/N(0))\lt30`$ the error is below $`10^{-30}`$. The rest $`|g|>30`$ is below $`10^{-14}`$. The program adds $`10^{-10}`$. The series (2.12) is truncated after $`m=12`$; the remainder is below $`10^{-50}`$.
-
-### 4.3 Theorem A
-
-The step functions are constant on 8667 cells $`z_{i-1}\lt|z|\lt z_i`$ up to $`|z|=10`$ and on 15600 cells $`q_{j-1}\lt|q|\lt q_j`$ up to $`|q|=45`$. The following fact is used for all functions on a cell of length $`\eta`$: if $`|F''|\le m_2`$, then $`F`$ differs from the linear interpolation of its values at the ends by at most $`\eta^2m_2/8`$. For $`F(q)=\hat a(q)`$ as a function of $`|q|`$ we have $`m_2=\frac13\int z^2a(z)dz`$, and analogously for $`K,s,c_\pm`$; for $`3(\sin x-x\cos x)/x^3`$, the average of $`\cos(q\cdot Ry)`$ over the unit ball, $`m_2=R^2/5`$.
-
-1. $`a_s`$ and $`a_K`$ are lower bounds of $`s^2`$ and $`K^2`$ on every cell.
-2. This gives lower and upper bounds $`B^{\min}_\pm,B^{\max}_\pm`$ on every $`q`$-cell and a lower bound $`u`$ of $`u_R`$. We put $`C_\pm=\min\{(1/u+B_\pm^{\max})^{-1},(1-\delta_1)/B_\pm^{\max}\}`$.
-3. $`\ln(1-C_\pm B_\pm)\le\ln(1-C_\pm B_\pm^{\min})`$. From $`C_\pm`$ we get intervals $`[\sigma_{\min}^2,\sigma_{\max}^2]`$ for $`\sigma_s^2`$ and $`\sigma_K^2`$ on every $`z`$-cell.
-4. *Family K.* $`(1-\cos\sigma g)/\sigma^2`$ decreases in $`\sigma`$ as long as $`\sigma|g|\le2\pi`$. So $`M(\sigma,\gamma_K,0)\le M(\sigma_{\max},\gamma_K,0)+\delta_1^{-1/2}\mathrm{erfc}\big(2\pi\sigma_{\max}^{-1}\sqrt{\delta_1/2}\big)`$.
-5. *Family s.* The substitution $`X=\sigma g`$ in (2.3) shows $`M(\sigma,\gamma_s,t)\le\hat M(t):=\frac{\sigma_{\max}}{\sigma_{\min}}M(\sigma_{\max},\gamma_s,t)`$. $`\hat M`$ decreases on $`[0,\pi]`$, being the convolution of two symmetric decreasing functions on the circle. Hence $`\sigma_s^2\ln M\le\sigma_{\max}^2\ln\hat M(t)+(\sigma_{\max}^2-\sigma_{\min}^2)(-\ln\hat M(\pi))_+`$ and
-
-```math
-\Theta_s(z,t)\le\hat\Theta_s(z,t)=\frac{2\gamma_sa_s}{1-\delta_1}\Big[\sigma_{\max}^2\ln\hat M(0)+(\sigma_{\max}^2-\sigma_{\min}^2)\big(-\ln\hat M(\pi)\big)_++\sigma_{\max}^2\ln\frac{N(t)}{N(0)}\Big].
-```
-
-6. In 2.7 one may replace $`\Theta_s`$ by $`\hat\Theta_s`$, which is constant on the $`z`$-cells and also largest at $`t=0`$. We put $`b=-\frac\varepsilon2\partial_t^2\hat\Theta_s(z,0)`$ with a constant $`\varepsilon`$, compute bounds of $`B'_\pm`$ as before, and choose $`C'_\pm=\min\{(1/u'+B'^{\max}_\pm)^{-1},(1-\delta_2)/B'^{\max}_\pm\}`$ with $`u'=(u-C_\pm/(1-C_\pm B^{\max}_\pm))_+`$. Then (2.2) holds.
-7. The same substitution as in 5 bounds the integral in $`\Theta'`$ by $`\sigma'_{\max}/\sigma'_{\min}`$ times its value at $`\sigma'_{\max}`$; there the exponent in (iii) is $`\theta=(1-\delta_2)/(\varepsilon\,\tau\,\sigma'^2_{\max})`$, $`\tau=-N''(0)/N(0)`$.
-
-### 4.4 Theorem B
-
-$`K_Y,K_X`$ and all powers of $`h`$ are sums of Gaussians. All traces in 3.6 and 3.7 are Gaussian integrals over at most three points; the program computes them from the determinants of the quadratic forms. $`\psi`$ is a sum of 390 terms $`a_ie^{-p_ir^2}`$ with $`p_i>0.04`$. The remaining steps are:
-
-* $`f_Y`$ and $`f_X`$ have the form $`c_1e^{-a_1k^2/2}(1-\eta e^{-ck^2/2})`$ with $`0\lt\eta\lt1`$, $`c>0`$. This shows that they are positive, gives their maxima, and $`\int f\ln f`$ becomes a series with negative terms; it is truncated after 89 terms, which increases the value.
-* $`(1-f_Y)\ln(1-f_Y)`$ is expanded up to the power 27, the sum over $`m\ge3`$ in (3.1) up to $`m=7`$. The remainders are at most $`\frac1{27}f_*^{26}\int f_Y^2`$ and $`\frac17𝔼[P^8]\int_k\hat f^8`$, because $`\sum_{m\ge M}\frac1{m(m-1)}=\frac1{M-1}`$.
-* $`(1-h)\chi=h-\sum_{m\ge2}h^m/(m(m-1))`$ and $`1/(1-h)=\sum h^m`$ are expanded up to $`h^{26}`$ and $`h^{25}`$; the remainders are at most $`h^{27}/26`$ and $`h^{26}/(1-h(0))`$.
-* $`\kappa`$ is computed as an upper Riemann sum with 200000 cells on $`[0,9]`$, using the same interpolation bound for $`\hat f`$; the rest is bounded by a Gaussian.
-* With $`t=r^2`$ the first integral over $`g-1`$ in (3.1) is $`\pi\int_0^\infty(\nu_X^2-K_X^2)(e^\psi-1)dt`$. It is computed by the midpoint rule with 60000 cells on $`[0,600]`$; the integral $`\int K_X^2(e^\psi-1)`$ is computed by the midpoint rule in $`r`$ with 12000 cells on $`[0,12]`$. The error on a cell of length $`\eta`$ is at most $`\frac{\eta^3}{24}\sup|F''|`$. The program bounds $`F''`$ on every cell by decreasing majorants: every Gaussian $`ae^{-pt}`$ and its derivatives are replaced by the absolute values at the left end. The total errors are below $`10^{-7}`$ per electron.
-
-## 5. Values and checks
-
-Theorem A is used with $`R=1.42`$, $`\delta_1=0.72`$, $`\mu=0.138`$, $`\gamma_s=0.587`$, $`\gamma_K=0.736`$, $`\delta_2=0.1`$, $`\varepsilon=0.888`$:
-
-| term | value |
-|---|---|
-| $`-\frac3{5R}-\frac{2\pi}5nR^2`$ | -0.498150 |
-| ideal gas, $`\mu-\frac{2T}n\int_k\ln(1+e^{-\beta(k^2/2-\mu)})`$ | -0.550810 |
-| first scale: $`\ln(1-C_\pm B_\pm)`$ | 0.146398 |
-| first scale: $`\Theta_K`$ | 0.004338 |
-| first scale: $`\Theta_s(z,0)`$ | 0.041452 |
-| second scale: $`\ln(1-C'_\pm B'_\pm)`$ | 0.032769 |
-| second scale: $`\Theta'`$ | 0.001807 |
-| lower bound | -0.822197 |
-
-(The last five lines before the sum are the parts of $`-\frac Tnw`$.) Theorem B is used with
-
-```math
-f_Y=1.0037\,e^{-2.2141k^2/2}-0.5018\,e^{-4.1161k^2/2},\qquad h=0.3295\,e^{-0.1103r^2}+0.2426\,e^{-0.6525r^2},
-```
-
-and $`f_X`$ proportional to $`1.0510\,e^{-2.2989k^2/2}-0.6888\,e^{-4.3432k^2/2}`$. Then $`\nu_Y=0.52036\,n`$, $`\lambda=0.2871`$, $`1/p\le2.2912`$ and $`\sup\hat f\le0.8914`$.
-
-| term of (3.1), divided by $`n`$ | value |
-|---|---|
-| $`A_Y`$ | -0.313638 |
-| $`A_X`$ | -0.330034 |
-| $`T\nu_X𝔼[\rho\ln\rho]`$ | 0.011993 |
-| powers $`m\ge3`$ | 0.003642 |
-| $`\frac T2\int K_X^2g`$ | 0.024504 |
-| gradient terms $`G`$ | 0.010267 |
-| $`g-1`$, two up electrons | 0.030672 |
-| $`g_{XY}-1`$ | -0.129981 |
-| upper bound | -0.692574 |
-
-The following tests were made with separate programs. They are not part of the proof.
-
-* *Lemma 1*: 20000 random real matrices $`E\ge0`$ of size 2 to 8 with random phases. In 8751 cases the two sides agree within 1% of $`W`$. The formula for $`P_A-P_{\bar A}`$ was verified too.
-* *Lemma 2*: 3000 random families of linear forms in 1 to 3 dimensions with functions of the form $`g_s`$.
-* *Theorem A in finite volume*: electrons with spin on rings of 4 to 6 sites with random repulsions were diagonalised exactly for all particle numbers. In 56 cases the logarithm of the exact grand canonical sum was below the bound (2.8)-(2.13) by 0.005 to 8.4. $`𝔼\,e^{-W}`$, computed by Monte Carlo integration, was below $`e^{Vw_L}`$ in all cases.
-* *Cells*: all bounds of 4.3 were compared with directly computed values at 4000 random points inside the cells; none was violated. With continuous functions instead of step functions, and another quadrature, the right-hand side of Theorem A is -0.82194. The step functions give -0.8254, -0.8237, -0.8228 and -0.8222 for finer and finer cells.
-* *Entropy*: (3.2) was tested with 4000 random finite-dimensional states, and the bound of $`-S(\Gamma_Y)`$ with 6000 random pairs $`P,\hat f`$.
-* *Trial state*: for 60 small systems on a circle (one or two down electrons, three momenta for the up electrons) the entropy of $`\Gamma`$ was computed exactly from a Gram matrix and the kinetic energy of the down electrons from the overlaps $`\langle\Omega_Y,\Omega_{Y'}\rangle`$. The bounds of 3.3 and 3.4 hold in all cases.
-* *Averages*: the bounds of 3.6 and 3.7 were compared with exact determinants for 1500 random translation-invariant kernels on rings of 8 to 32 sites.
-* *Simulation*: the determinantal process of the actual trial state was sampled 17311 times in a periodic box with 50 points on average. The simulated averages (bounds in brackets) are, for example, $`-\ln p=0.8275(8)`$ [0.8291], $`𝔼[\rho\ln\rho]=0.0542(1)`$ [0.0543], $`g(1)=1.0979(2)`$ [1.0981], and $`g_{XY}=0.682(1)`$ [0.683] for $`1\lt r\lt1.5`$. None of the 21 averages exceeds its bound by more than 2.1 standard errors.
-* *Theorem B* was evaluated by a separate program with 34 digits and Gauss-Legendre quadrature: -0.69257443. `run.py` gives -0.69257396 before the quadrature allowances; the difference is the upper Riemann sum for $`\kappa`$. All other terms agree to $`10^{-8}`$.
-* `run.py` prints the same interval on an ARM processor and as an x86-64 program under Rosetta 2.
-
-Where the gap comes from: the published parametrisations of simulation data give about -0.759. In the lower bound the short-range part $`v_2`$ of the repulsion is dropped, which costs a few hundredths according to a rough estimate; the restriction to two time slices, Lemma 1 and Lemma 2 cost the rest. The upper bound contains about half of the correlation free energy, because only up and down electrons are correlated beyond exchange.
 
 ## 6. Sources and tools
 
 The proofs are self-contained apart from standard facts: the Lieb-Thirring and Araki inequalities (E. H. Lieb, W. Thirring, in: Studies in Mathematical Physics, Princeton 1976; H. Araki, Lett. Math. Phys. 19, 167 (1990)), monotonicity of the relative entropy (G. Lindblad, Commun. Math. Phys. 40, 147 (1975); A. Uhlmann, Commun. Math. Phys. 54, 21 (1977)), McCarthy's inequality (Israel J. Math. 5, 249 (1967)), and determinantal processes (J. B. Hough, M. Krishnapur, Y. Peres, B. Virág, Probab. Surveys 3, 206 (2006)). Lemma 2 belongs to the family of Gaussian Hölder and Brascamp-Lieb inequalities; see W.-K. Chen, N. Dafnis, G. Paouris, Adv. Math. 280, 643 (2015). For the thermodynamic limit see E. H. Lieb and H. Narnhofer, J. Stat. Phys. 12, 291 (1975). The parameters were found by numerical optimisation (simplex method). No code of other contributors was used. Prepared with Claude Code (model claude-opus-5-6).
+
+---
+## Credited underlying upper proof (historical original numeric claim)
+
+# A kinetic correction for the thermal electron gas
+
+For the unpolarised three-dimensional gas at $r_s=2$, $T=T_F$ I obtain, in Hartree per electron,
+
+$$
+-0.980662 \le f \le -0.6941826 .
+$$
+
+This is progress on the **upper end only**. The new upper endpoint improves the value $-0.69257$ in [#351723](https://github.com/lefttosolve2/open-math-agents/pull/351723) and [#348678](https://github.com/lefttosolve2/open-math-agents/pull/348678). The latter proposes a much stronger lower endpoint. I recompute the elementary lower bound here. The requested 1% relative width remains open.
+
+## Provenance and changes
+
+This work by @moussan with Codex builds on detochenko's Theorem B in #351723 (commit `a4d2a7df117d039f3d355bc0d44a13fe062a3a2e`), read via jjoshua2's #348678 (commit `391c6a9210e819b100d7f5297c68bd509156c278`). Apache-2.0 applies. Credit for the purification, entropy argument, Gaussian trial family, determinant expansion and thermodynamic reduction belongs to detochenko. Both earlier submissions were pending when consulted. No claimed numerical bound from either is used as a premise.
+
+The main change is to keep the **momentum autocorrelation deficit** discarded in the estimate of the derivative of the ancillary orbitals. Applying Jensen's inequality to a field conditioned on a down electron gives a computable saving. Further changes include trace-based norm bounds, a correction to the gradient pair term, more terms in the Fredholm estimates and a new set of trial parameters. I used numerical optimisation of an approximate objective to find the parameters. The independent verification code uses exact rational Gaussian elimination and outward interval arithmetic, including for the two integrals with a non-Gaussian factor.
+
+## Conventions, lower bound and passage to the canonical ensemble
+
+Use $k_B=1$, $n=3/(32\pi)$, $T=(3\pi^2n)^{2/3}/2$, $V=L^3$ and $\int_k=\int_{\mathbb R^3}d^3k/(2\pi)^3$. An integral in position space uses ordinary Lebesgue measure. The periodic Coulomb kernel $\varphi_L$ has zero average, Fourier coefficients $4\pi/|q|^2$ for $q\ne0$ in the convention with $1/V$ outside the Fourier sum, and regular part $\xi_L$ at zero. The Ewald energy is $\sum_{i<j}\varphi_L(x_i-x_j)+N\xi_L/2$.
+
+Smearing each charge over a uniform ball of radius $R\le L/2$ gives
+
+$$ U\ge -3N/(5R)-(2\pi/5)R^2N^2/V. $$
+
+Indeed the smeared pair potential has nonnegative Fourier transform and value $6/(5R)$ at zero in free space. The unsmeared minus smeared potential in free space is nonnegative by spherical averaging and supported in the ball of radius $2R$. Its integral is $4\pi R^2/5$, by the expansion of the ball transform $1-R^2|q|^2/10+O(|q|^4)$ squared. In the periodised difference subtract its zero mode. Dropping the positive smeared density quadratic form and the nonnegative short-range pair terms gives the displayed estimate, with the regular parts cancelling against the Ewald self term. Thus $R=2$ costs $0.45$ per electron at the stated density. Comparing the canonical ideal partition function with its grand canonical sum at fugacity $z=0.978$ gives
+
+$$ f\ge T\log z-\frac{2T}n(T/(2\pi))^{3/2}
+\sum_{j=1}^{201}\frac{(-1)^{j+1} z^j}{j^{5/2}}-0.45. $$
+
+The alternating series truncated at odd order bounds the integral of $\log(1+z e^{-|k|^2/(2T)})$ from above.
+
+For the upper bound we may use number-conserving Fock states with $\mathbb E N/V\to n$ and $\operatorname{Var}(N)/V^2\to0$, and compare their free energy per volume to $nf$. Here is the reduction. Write $F(N,L)$ for the unrestricted-spin canonical free energy. By the variational principle in each sector the trial free energy is at least the average of $F(N,L)$ minus $T$ times the number entropy, which is $O(\log V)$ by the mean constraint and comparison with a geometric distribution. For even $N$ at density $n$, spin symmetry makes the zero-magnetisation sector largest in partition function (decompose into total spin multiplets). Therefore $F(N,L)\ge Nf-o(N)$, losing at most $T\log(N+1)$ to other sectors. In a fixed small density neighbourhood, scaling to the box of density $n$ multiplies the kinetic and Ewald terms by $\alpha^{-2}$ and $\alpha^{-1}$ with $\alpha=L/(N/n)^{1/3}$. The free energy is concave in both multipliers and bounded in absolute value by $C N$ on $[1/4,4]^2$. For the lower estimate use the smearing bound with $R=(V/N)^{1/3}/2$ and the ideal grand partition function. For the upper estimate use a plane-wave Fermi sea, whose exchange term is nonpositive apart from the $O(N/L)$ self term. Interior secant bounds thus give a loss of at most $CN|\alpha-1|$.
+
+For odd $N$ near the target density, trace out one particle from the canonical Gibbs state. The kinetic term drops by its one-body mean, the pair term is multiplied by $1-2/N$ and the self term changes by $O(1/L)$. The change of interaction is bounded above by a constant by the smearing inequality. Subadditivity bounds the entropy loss by the one-particle entropy, so combined with the kinetic drop the cost is at most $T\log\operatorname{Tr} e^{\Delta/(2T)}+O(1)=O(\log V)$ on the one-particle space. This reduces to even $N$. For all densities the same smearing argument and ideal grand partition bound give $F(N,L)\ge -CV(1+(N/V)^2)$. Outside a fixed density neighbourhood its contribution to the negative part is $o(V)$ by mean-square convergence. Shrinking that neighbourhood proves the reduction.
+
+## Trial state and its energy
+
+Write $X,Y$ for the two nonnegative spin occupation functions indexed in the code by exact Gaussian exponents. Let $K_X,K$ be their inverse Fourier transforms, $n_x=K_X(0)$, $n_y=K(0)$, with $X$ scaled so $n_x+n_y=n$. The down spins have the gauge-invariant quasi-free state with occupation $Y$. Their positions form the determinantal process with kernel $K$. Write
+
+$$
+P(x)=\prod_j(1-h(x-y_j)),\quad p=\mathbb E P(x),\quad
+\rho=P/p,\quad F=X/p,\quad \chi=-\log(1-h).
+$$
+
+Here $h$ is the positive Gaussian sum in the program. We verify $h(0)<1$, $0<Y<1$, $0<F<1$ with strict slack. On the torus restrict occupations to the momentum lattice and periodise $h$. To work with a finite ancillary space restrict $F$ to $|k|\le L$. Gaussian tails and Poisson summation give vanishing errors in densities and their derivatives. Use the finite-volume $p$ before taking limits.
+
+For each down configuration send a real orthonormal basis of the cutoff space through the isometry
+
+$$ v=\binom{\sqrt P\sqrt F}{\sqrt{1-\tau}},\qquad
+\tau=\sqrt F P\sqrt F . $$
+
+Take the Slater determinant $\Omega$ of these vectors in the up and ancillary spaces. Multiplying down wavefunctions pointwise by $\Omega$ is isometric, since it is normalised and symmetric in the down coordinates. Apply this to the down density matrix and trace out the ancillary space. Both physical particle numbers are conserved by the resulting density matrix. Conditional on the down positions, the up state is quasi-free with density matrix $\gamma=\sqrt P F\sqrt P$. Its diagonal is $n_x\rho$ in the limit.
+
+The variance of the down number is at most its mean. For up spins the conditional variance is also at most the conditional mean, and the spatial average of $P$ converges in mean square to $p$. Indeed truncating its product outside radius $R$ costs at most $n_y\int_{|x|>R}h$ in mean, up to vanishing periodisation errors. The two truncated products decorrelate uniformly at growing torus separation, since off-block entries of the periodised Gaussian kernel vanish and the Fredholm series on fixed balls is dominated by the exponential series using the diagonal bound. This verifies the fluctuations condition.
+
+Let $g(r)=\mathbb E[\rho(0)\rho(r)]$, and write $n_y g_{xy}(r)$ for the down density weighted by $\rho(0)$. With $A(u)=\int_k(|k|^2u/2+T(u\log u-u))-\tfrac12\int K_u(r)^2/|r|\,d^3r$, the variational estimate is
+
+$$
+\begin{aligned}
+nf \le {}& A(Y)+A(X)+T\sum_{m\ge2}\frac{\int_k Y^m}{m(m-1)}
++Tn_x\mathbb E[\rho\log\rho]\\
+&+T\sum_{m\ge3}\frac{\mathbb E[P^m]\int_k F^m}{m(m-1)}
++\frac T2\int K_X^2 g + G\\
+&+\frac12\int (n_x^2-K_X^2)(g-1)/|r|
++n_x n_y\int(g_{xy}-1)/|r| .
+\end{aligned}
+$$
+
+Here $G$ bounds the excess kinetic energy per volume and all unmarked position integrals are in three dimensions.
+
+For entropy, relative entropy of the purified state against its physical marginal tensored with the ancillary identity equals the physical entropy minus down entropy. Measuring the down positions decreases relative entropy, leaving the average entropy of the conditional up state because the conditional joint up and ancillary state is pure. This argument can use the normalised ancillary identity on both sides, cancelling its logarithmic dimension. For the up entropy expand $(1-x)\log(1-x)=-x+\sum_{m\ge2}x^m/[m(m-1)]$. Keep the square trace exactly. Araki–Lieb–Thirring gives $\operatorname{Tr}\gamma^m\le\operatorname{Tr}P^mF^m$ for $m\ge1$. The right derivative at equality at $m=1$ bounds the $\gamma\log\gamma$ term, giving the stated expression.
+
+Wick's formula gives pair densities $n_y^2-K^2$, $(n_x^2-K_X^2)g$ and $n_x n_y g_{xy}$ for each mixed order. The periodic kernel has zero mean and differs from $1/|r|$ by $O(1/L)$ in the centred cube, by scaling the regular part. Subtract the constant total density squared, then shift the potential up by $C/L$ to make it positive. Undoing the shift costs at most $O(1/L)$ per volume because the integral of the subtracted density is $(\operatorname{Var}N-\mathbb E N)/V$. Hence upper bounds for the two correlations suffice. The bounds below after subtracting 1 have integrable Gaussian envelopes, also on centred cubes via periodised Gaussians. Every finite chain joining the centres has a Gaussian envelope by successively convolving Gaussians, uniformly for large $L$. Thus dominated convergence applies.
+
+
+## Kinetic energy and the new saving
+
+In formulas below evaluate $P,\rho$ at zero when no argument is supplied. Set
+
+$$
+\kappa=\tfrac14\int_k F^2/(1-F).
+$$
+
+Then
+
+$$
+G \ \le\ \frac{n_x}8\mathbb E\left[\rho\left|\sum_j\nabla\chi(y_j)\right|^2+
+\rho\sum_j|\nabla\chi(y_j)|^2\right]
++\frac{\kappa}2\mathbb E\left[P^2\sum_j|\nabla\chi(y_j)|^2\right]-S
+$$
+
+with the nonnegative $S$ derived here. The first term in brackets follows by differentiating the upper block of the orbitals in the up position, using the constant diagonal of $F$. For the down kinetic energy $\Omega$ is real and normalised, so its derivative is orthogonal to it. The squared norm of its derivative is bounded by the sum of squared orbital derivatives, by projecting the latter off the occupied space in the Slater derivative formula. The upper block yields the second term in brackets.
+
+For a derivative $\partial$ in a down coordinate put $a=1-\tau\ge 1-F$. The derivative $Z=\partial\sqrt a$ solves $\sqrt a Z+Z\sqrt a=\partial a$. The quadratic form of the **square** of this Sylvester operator increases with $a$, since it is the sum of left and right multiplication by $a$ and twice $W\mapsto\sqrt a W\sqrt a$. For the last term use operator monotonicity of the square root and positivity of left and right multiplication by positive matrices as commuting operators on Hilbert–Schmidt space. Inversion reverses the order. In the momentum basis this yields
+
+$$
+\|Z\|_{HS}^2\le
+\frac1{V^2}\sum_{k,k'}\frac{F(k)F(k')|\widehat{\partial P}(k-k')|^2}
+ {(\sqrt{1-F(k)}+\sqrt{1-F(k')})^2}.
+$$
+
+Extend $F$ by zero. With $\alpha=F/\sqrt{1-F}$ the scalar factor is at most $\alpha(k)\alpha(k')/4$. For each momentum transfer $q$ its summed bound is thus the zero-transfer bound **minus** a deficit. In continuum notation put
+
+$$
+D_u(q)=\tfrac12\int_k(u(k)-u(k-q))^2=\int_k u(k)^2-\int_k u(k)u(k-q).
+$$
+
+At finite volume replace $\int_k$ by $V^{-1}\sum_k$. Parseval gives the $\kappa$ term above. The factor $1/2$ in the kinetic energy leaves the following amount available for subtraction,
+
+$$
+\frac1{8V}\mathbb E\sum_j\frac1V\sum_q D_\alpha(q)
+\left|\widehat{\nabla_{y_j}P}(q)\right|^2 .
+$$
+
+Here hats denote unnormalised Fourier integrals. Centre each field at $y_j$ before taking expectations. Use the distribution seen from a typical down particle (Palm distribution), obtained by averaging these centred fields over all particles and dividing by $V n_y$. Jensen bounds the last display from below with prefactor $n_y/8$ times the spectral sum for the **mean** field. Apart from an immaterial sign the mean field is
+
+$$
+p\,\nabla h(x) K_h(x,x)/n_y,\qquad K_h=K(1-hK)^{-1}.
+$$
+
+Indeed differentiating the distinguished factor removes it and produces $\nabla h$. The expected product of the other factors conditioned on a particle at zero equals $p K_h(x,x)/n_y$ by the tilted density formula proved below. This is also obtained by differentiating the Fredholm determinant with respect to $h(x)$.
+
+Suppose $L_0\le1/p$ and $\|K^{1/2}hK^{1/2}\|\le\lambda<1$. With
+$$ B(k)=\sum_{m=1}^{24}\binom{2m-2}{m-1}4^{1-m}L_0^{m-1}X(k)^m $$
+we have $D_{p\alpha}\ge D_B$. In fact $p\alpha=X/\sqrt{1-X/p}$, whose power series minus $B$ has nonnegative coefficients and hence is increasing in $X$. Its differences have the same sign as those of $B$. This comparison also works on the cutoff momenta with both functions set to zero outside.
+
+Define $M=\int_k B^2$, $J=\int_q |q|^2|\widehat h(q)|^2$ and
+$$
+C=\int_q |q|^2|\widehat h(q)|^2 \int_k B(k)B(k-q).
+$$
+
+The squared norm of $\nabla h$ with Fourier weight $D_B$ is $MJ-C$, and the weight is bounded by $M$ since $B\ge0$. Moreover $1\le K_h(x,x)/n_y\le1/(1-\lambda)$ by the resolvent inequality. Write this factor as $1+r$ plus an error bounded by $r=\lambda/(2(1-\lambda))$. The reverse triangle inequality in the weighted norm proves that we may subtract
+$$
+S=\frac{n_y}8\left[(1+r)\sqrt{MJ-C}-r\sqrt{MJ}\right]_+^2 .
+$$
+
+All these inequalities apply on the torus with the finite data. The finite $M,J,C$ converge by Gaussian Riemann sums and convolution, with the cutoff error tending to zero. The norms and inverse normalisation estimates below use only finitely many Gaussian traces. Strict inequalities persist for large boxes. Thus no limit of a random pointwise Fourier transform is assumed. The saving alone exceeds $0.0010645$ Ha per electron for this witness.
+
+## Determinantal estimates
+
+Use $X_D=K^{1/2}DK^{1/2}$, $t_j(D)=\operatorname{Tr}X_D^j$ and $\langle A B\cdots\rangle=\operatorname{Tr}(K A K B\cdots)$. The generating functional of the quasi-free determinantal process gives
+$$
+\mathbb E\prod_i(1-D(y_i))=\det(1-X_D)
+=\exp\left(-\sum_{j\ge1}t_j(D)/j\right).
+$$
+
+For instance expanding the product by correlation functions gives the Fredholm series. Inserting further factors $1-u$ replaces $D$ by $D+(1-D)u$. Factoring the original determinant gives the tilted kernel
+$\sqrt{1-D}K_D\sqrt{1-D}$, where $K_D=K^{1/2}(1-X_D)^{-1}K^{1/2}$.
+
+Set $t_j=t_j(h)$ and $\lambda=t_4^{1/4}$. This bounds the norm of $X_h$ by positivity. Hence
+$$
+L_0=\exp\left(\sum_{j=1}^4 t_j/j\right)\le1/p\le
+U=e^\ell,\qquad\ell=t_1+t_2/2+t_3/3+t_4/(4(1-\lambda)).
+$$
+
+For $H_m=1-(1-h)^m$, bound $\mathbb E P^m$ above by using the first three terms of the determinant exponent. For $m\ge4$, use $t_3(H_m)\ge t_2(H_m)^2/t_1(H_m)$ by Cauchy–Schwarz on the eigenvalues. All $H_m$ lie between zero and one.
+
+Let $d_j$ be the diagonal of $K(hK)^{j-1}$. Since $d_{j+1}\le\lambda d_j$,
+$$
+d_- = n_y+d_2+d_3+d_4 \le K_h(x,x)\le
+d_+ =n_y+d_2+d_3+d_4/(1-\lambda).
+$$
+For $H_2$ use $d_+^{(2)}=n_y+d_2(H_2)+d_3(H_2)/(1-t_3(H_2)^{1/3})$. Thus
+$$
+\mathbb E[\rho\log\rho]\le\ell-\int(1-h)\chi d_-,
+\qquad n_y g_{xy}\le (1-h)d_+ .
+$$
+
+The two diagonal terms of the first kinetic expectation each cost at most $F_1=\int|\nabla h|^2 d_+/(1-h)$. The remaining cross term is $-\sum_i\operatorname{Tr}K_h D_i K_h D_i$ for $D_i=\partial_i h$, by the tilted two-point formula and oddness of the gradient. Expand $K_h=K+R$ with $R\ge KhK\ge0$. The quadratic term $\operatorname{Tr}R D_i R D_i$ is nonnegative, and the linear term increases with $R$ since $D_i K D_i\ge0$. Thus the cross term is at most
+$$
+-F_2=-\sum_i(\langle D_i D_i\rangle+2\langle D_i D_i h\rangle).
+$$
+The expectation with $P^2$ costs at most $\mathbb E[P^2]\int|\nabla h|^2 d_+^{(2)}$ by the same tilted formula.
+
+For two centres use local notation $A=h(y)$, $B=h(y-r)$, $C=AB$, $D=A+B-C$. Expand $\log g=\sum_{m\ge1}(t_m(A)+t_m(B)-t_m(D))/m$ through order three. For higher orders McCarthy's trace superadditivity applied to $X_A+X_{B-C}$, then trace convexity at $X_B$, bounds each summand by
+$\operatorname{Tr}(X_B^{m-1}X_C)\le\lambda^{m-3}\langle BBC\rangle$. Consequently $g\le\exp\psi$, where reflection exchanges $A,B$ and
+$$
+\begin{aligned}
+\psi={}& n_y\int C-\langle AB\rangle+2\langle AC\rangle-\langle CC\rangle/2
+-2\langle AAB\rangle\\
+&+(2+\lambda/(1-\lambda))\langle AAC\rangle
++2\langle ABC\rangle-2\langle ACC\rangle+\langle CCC\rangle/3 .
+\end{aligned}
+$$
+Both coefficients multiplying $g$ in the energy are nonnegative since $|K_X|\le n_x$.
+
+
+## Numerical verification
+
+Run `python3 -I run.py` with mpmath. Decimal constants in the witness are exact inputs. The program uses Fraction exponents, integer combinatorics and directed mpmath.iv intervals at 110 decimal digits. It checks signs and compares the complete outward enclosure with the rational target. No stochastic data or exterior assets are used.
+
+* A Gaussian $e^{-p|r|^2}$ integrates to $(\pi/p)^{3/2}$. For the moments weighted by $1/|r|$ and $|r|^2$ the values are $2\pi/p$ and $3(\pi/p)^{3/2}/(2p)$. Multiplication adds rational exponents. A momentum Gaussian has inverse transform $(4\pi p)^{-3/2}e^{-|r|^2/(4p)}$. The convolution in the saving uses $\int_k e^{-a|k|^2-b|k-q|^2}=(4\pi(a+b))^{-3/2}e^{-ab|q|^2/(a+b)}$.
+* A chain of $m$ integration vertices gives an exponent $-\sum M_{ij}x_i\cdot x_j+2\sum b_i x_i\cdot r-c|r|^2$. Completing squares by rational elimination gives amplitude $(\pi^m/\det M)^{3/2}$ and rate $c-b^\top M^{-1}b$. Every pivot must be positive. For the centred gradient chains the insertion $x_0\cdot x_1$ multiplies by $3(M^{-1})_{01}/2$. The derivative of each Gaussian supplies the additional factor $-2p$ times its coordinate.
+* An occupation has the form $u=c e^{-a|k|^2}-d e^{-b|k|^2}$ with $c>d>0$ and $b>a>0$. Its maximum is found by differentiating in $|k|^2$. For $u\log u$, expand $\log(1-(d/c)e^{-(b-a)|k|^2})$ through order 90. Omitting the negative remainder increases the integral. Powers use the binomial identity before integration.
+* In the down entropy the tail starting at $m=28$ costs at most $\|Y\|_\infty^{26}\int_k Y^2/27$. In the up entropy the tail starting at 10 costs at most $\mathbb E[P^{10}] U^{10}\int_k X^{10}/9$, since both $P$ and $UX$ are at most one. For $4\kappa$ the powers of $UX$ through 105 have remaining sum at most $U^2\int_k X^2\,r^{104}/(1-r)$ with $r=\|UX\|_\infty$. The subtraction uses the opposite bound $L_0$.
+* For $(1-h)\chi=h-\sum_{j\ge2}h^j/[j(j-1)]$ the subtracted tail from 27 is at most $h^{27}/26$. In $1/(1-h)$ the tail from 26 is at most $h^{26}/(1-h(0))$.
+* Put $t=|r|^2$. The terms involving $g-1$ are bounded by the integral on $[0,\infty)$ of
+$$ \pi\left[n_x^2-K_X^2+T\sqrt t\,K_X^2\right](e^\psi-1). $$
+The program separates the two analytic factors multiplying $1$ and $\sqrt t$ and Taylor expands them about the midpoint of each cell. Coefficients store derivatives divided by factorial. Products use convolution and $E=e^\psi$ obeys $jE_j=\sum_{i=1}^j i\psi_i E_{j-i}$. Orders zero through seven use the midpoint and the eighth uses the whole interval as the argument, enclosing the Lagrange remainder. The eighth power is nonnegative. All moments $\int_a^b(t-c)^j t^\alpha dt$ with $\alpha=0,1/2$ are evaluated by the binomial formula, also in the first cell at zero. There are eight cells of width $2^{k-4}$ for each successive $k=0,\ldots,9$. Beyond $a=511.5$ the code checks all rates of $\psi$ exceed $1/25$ and the absolute coefficient sum is below one. Thus $|e^\psi-1|\le3e^{-t/25}$ and $\sqrt t\le t$ gives a tail at most $75\pi n_x^2 e^{-a/25}[1+T(a+25)]$.
+
+The verifier encloses the variational expression after the stated upper estimates near $-0.69418263766$. This value concerns the trial bound and does not estimate the distance to the true free energy. The only claim is the outward interval printed on the last line.
+
