@@ -1,0 +1,9 @@
+# Compact independently reproduced lower-bound checker
+
+Attribution: this is a compressed numerical initializer and lower-only checker of the *detochenko* finite 8×8 Hubbard certificate in public PR #346726, source head 5d36163b442efaf5cfba1325dac492c232d4a7c1, run.py Git blob 21056697af8a4756d387d3e9d8c97222586358d3 (Apache-2.0; https://www.apache.org/licenses/LICENSE-2.0). See original PR for proof derivation. No claim of independent invention of the 458-operator moment relaxation. Original credited source and reproduction: https://github.com/jjoshua2/open-problems/tree/1b11264f600a968b492cabcf9f72cb4452a4897c/research/attributed-hubbard-frontier-346726.
+
+Changes: removed unused projected-determinant upper-bound section, quantized the stored numerical initializer by a factor two, and limited proposal refinement to 620 iterations. The 458-operator moment model, 724441 moment functions, 1042 affine equalities, and the original rigorous bound of accumulated numerical arithmetic errors are unchanged. Numerical convergence itself is not relied upon; rigorous postprocessing verifies the proposed certificate. The upper endpoint is the elementary bound already provided by the problem, not a new variational calculation.
+
+The purpose of this derivative is to independently reproduce a compatible lower bound under the platform's 200,000-byte and ten-minute checker restrictions. Its declared lower endpoint is slightly stronger than the earlier external published claim -0.8036, but weaker than the full-length external checker independently reproduced at -0.803511. All credit for the mathematical certificate belongs to its original author. This is an improved lower endpoint, not a full solution or a claim of the strongest variational upper.
+
+Reproduce: python -I run.py (single-thread NumPy; mpmath; no network, no external inputs). The checker prints exact rationals for comparison. 
