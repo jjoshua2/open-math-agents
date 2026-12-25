@@ -6,6 +6,7 @@ was -0.66682 (#285614).
 
 NumPy and mpmath only. With Python 3.12 and numpy 2.2.6 it takes about 4.5 minutes on one core of a 2.3 GHz Xeon, with a peak of 0.95 GB of memory.
 The numbers in `DATA` are the state; they were found by a separate search and are not trusted. Any numbers there give a valid upper bound.
+The strip tensors are stored as whole numbers times powers of two, with coarser steps for bond states of small weight.
 
 ## The state
 
