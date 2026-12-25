@@ -1,5 +1,6 @@
-# Strict directed-interval thermal homogeneous electron gas proof.
+# Strict directed-interval thermal homogeneous electron gas certificate.
 # Derived from detochenko #351723 and moussan #357520 under Apache-2.0.
+# New determinant spectral rank-tail lower and directed numerical proof.
 import json
 def lower_cert():
     """Directed-interval two-scale Theorem A, exact rational cell data; no NumPy."""
@@ -35,7 +36,7 @@ def lower_cert():
      return out
     n=3/(32*pi);T=(3*pi*pi*n)**(I(2)/3)/2;beta=1/T
     need(T>I('.45') and T<I('.47'))
-    mu=I('.138');R=Q('1.42');gs=Q('.587');gK=Q('.736');d1=Q('.72');d2=Q('.1');eps2=Q('.888')
+    MU=Q('.134418');mu=v(MU);need(MU<=Q('.138'));R=Q('1.424519');gs=Q('.571757');gK=Q('.745501');d1=Q('.689079');d2=Q('.090382');eps2=Q('.903354');w0=Q('.012095')
     # rigorous trapezoid and tail error bound for these moments (see README)
     step=Q(1,50);ks=[step*j for j in range(1,700)]
     f=[1/(1+exp(beta*(v(k)**2/2-mu)))for k in ks]
@@ -57,7 +58,7 @@ def lower_cert():
     
     m2=[sum(v(k)**2*x for k,x in zip(ks,ww))/3+eps for ww in (wg,wf)]
     P0=beta/(6*pi*pi)*v(step)*sum(v(k)**4*x for k,x in zip(ks,f))+eps
-    z=grid([('.05','4'),('.10','10')]);q=grid([('.0025','1.5'),('.00625','3'),('.025','12'),('.15','45')])
+    z=grid([('.025','4'),('.05','10')]);q=grid([('.0025','1.5'),('.00625','3'),('.025','12'),('.15','45')])
     t0=time.time()
     zs=[z[i+1]-z[i]for i in range(len(z)-1)];qs=[q[i+1]-q[i]for i in range(len(q)-1)]
     sz=[[],[]]
@@ -65,12 +66,40 @@ def lower_cert():
      t=v(zz);J=[I(1) if zz==0 else iv.sin(v(k)*t)/(v(k)*t) for k in ks]
      for i,ww in enumerate([wg,wf]):sz[i].append(sum(x*y for x,y in zip(J,ww))+I([-eps.b,eps.b]))
     print('s,K edges',len(z),'elapsed',time.time()-t0,flush=True)
+    # Strict eventual thermodynamic upper rank densities and discarded trace mass.
+    aa=beta/2;kscut=[Q(j,10)for j in range(16,36)];rho=[];e=[]
+    for Kcut in kscut:
+     rhov=v(Kcut**3)/(3*pi*pi)
+     ev=4*exp(beta*mu)/(2*pi*pi)*exp(-aa*v(Kcut*Kcut))*(v(Kcut)/(2*aa)+1/(4*aa*aa*v(Kcut)))
+     r=floorq(high(rhov))+Q(1,1<<44);a=floorq(high(ev))+Q(1,1<<44)
+     need(r>high(rhov) and a>high(ev) and r>0 and a>0)
+     rho.append(r);e.append(a)
+    need(all(a<b for a,b in zip(rho,rho[1:])))
+    mass=[max(Q(0),w0-a)for a in e]
+    # Pick nonincreasing tangent slopes from the rational majorant hull at w0.
+    inds=[];ts=[];r=Q(0);m=Q(0);j0=0
+    while j0<len(rho):
+     t,j=max(((mass[j]-m)/(rho[j]-r),j)for j in range(j0,len(rho)))
+     if t<=0:break
+     if ts:need(t<=ts[-1])
+     need(t<1)
+     inds.append(j);ts.append(t);r=rho[j];m=mass[j];j0=j+1
+    need(ts and all(t>0 for t in ts))
+    print('rank cutoffs and slopes',[(str(kscut[j]),float(t))for j,t in zip(inds,ts)],flush=True)
+    ts.append(Q(0));lam=Q(1);cost=Q(0)
+    for p in range(2,5):
+     lam+=ts[0]**(p-1)
+     cost+=sum((ts[i]**(p-1)-ts[i+1]**(p-1))*e[j]+Q(p-1,p)*(ts[i]**p-ts[i+1]**p)*rho[j] for i,j in enumerate(inds))
+    need(lam>1 and cost>0)
+    # round tangent multiplier down and volume surcharge up, preserving every bound
+    le,ce=lam,cost;lam=floorq(le);cost=floorq(ce)+Q(1,1<<44);need(lam<=le and cost>=ce and lam>1)
+    print('multi rank tangent',str(lam),str(cost),flush=True)
     apoly=[]
     def z_integral(A,l,u,p):
      return sum(a*(u**(p+i)-l**(p+i))/(p+i) for i,a in enumerate(A))
     def average(A,j):
      return 3*z_integral(A,z[j],z[j+1],3)/(z[j+1]**3-z[j]**3)
-    for i,weight in enumerate([gs,gK]):
+    for i,weight in enumerate([lam*gs,lam*gK]):
      arr=[]
      for j,h in enumerate(zs):
       x,y=sz[i][j],sz[i][j+1]
@@ -254,9 +283,9 @@ def lower_cert():
      term2+=vol[j]*2*v(b)/(v(1-d2))*v(w)
      print('second',j,'elapsed',time.time()-t0,flush=True)
     const=-3/(5*v(R))-2*pi/5*n*v(R*R);ideal=mu-2*T/n*P0
-    res=const+ideal-T/n*(det+termK+termS+det2+term2)
+    res=const+ideal-T/n*(det+termK+termS+det2+term2+v(cost))
     print('strict directed lower interval',res,'elapsed',time.time()-t0,flush=True)
-    need(res>I('-0.826084'))
+    need(res>I('-0.821513'))
     return None
 
 def upper_cert():
@@ -497,12 +526,19 @@ def upper_cert():
         # Formula m0 * W(0) - sum_c autocorr(c) W(c).
         # Group all terms to avoid repeated exponent construction and sqrt.
         # A larger B order is optional; order 16 already beats original.
+        vc=[(v(q),c)for q,c in corr.items()]
+        const=3*pi*sqrt(pi)/2
         def moment(f):
             norm=integrate(f,2)*m0
             cc=I(0)
             for p,a in f.items():
-                cc+=a*sum(c*weight(p+q,2) for q,c in corr.items())
-            return (norm-cc)/(2*pi)**3
+                vp=v(p)
+                sumw=I(0)
+                for vq,c in vc:
+                    u=vp+vq
+                    sumw+=c/(u*u*sqrt(u))
+                cc+=a*sumw
+            return (norm-const*cc)/(2*pi)**3
         N=moment(norms);C=moment(cross)
         check(N>0 and C>0)
         S=C/sqrt(N)-sqrt(m0*d)
@@ -702,4 +738,9 @@ def upper_cert():
 if __name__ == '__main__':
     lower_cert()
     upper_cert()
-    print(json.dumps({"interval":["-0.826084","-0.694402"]}))
+    try:
+        import resource
+        print("peak RSS KiB (Linux)",resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+    except ImportError:
+        pass
+    print(json.dumps({"interval":["-0.821513","-0.694402"]}))
