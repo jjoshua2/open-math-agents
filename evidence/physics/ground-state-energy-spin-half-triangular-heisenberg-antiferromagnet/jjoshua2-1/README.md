@@ -1,11 +1,8 @@
-# Certified enclosure for the spin-1/2 triangular Heisenberg antiferromagnet
+# Corrected enclosure for the spin-1/2 triangular Heisenberg antiferromagnet
 
-`run.py` proves **-0.5687 <= e_0 <= -0.5468**. Both ends improve on the best values we could read among the submissions here on
-24 December 2026 (-0.5713995 and -0.5448948, both in #334943).
+The verifier certifies the enclosure [-0.568454, -0.5468] per site (J=1). This revises our own #353517 lower claim -0.5687, preserving its upper claim -0.5468. The upper strip optimizer and certification code and proof are retained; the lower uses the same-source finer overlap coefficients from jjoshua2/open-problems commit 309e4a4be4c5d113e2bc0c498e56fa310512209d (research/triangular-bounds/lower/entropy/c16_J2_0.npz), with original public compressed initial L and explicitly corrected numerical proof. Credit the original Claude collaboration, not new ansatz invention. The original PR body quotes older values, while its actual claim.json was -0.5687,-0.5468.
 
-NumPy only. With Python 3.12 and numpy 2.2.6 it took 7.2 minutes on one core of a 2.1 GHz Xeon that was also busy with other work, and 9 minutes when we
-made NumPy use the slower kernels of an older processor (`OPENBLAS_CORETYPE=Haswell`). The peak memory was 1.74 GB. The search for the strip state looks at
-the clock: on a machine that is slower still it leaves out sweeps, at a cost of about 0.00002 each in the upper end.
+NumPy and Python standard library only, self-contained run.py. Python -I run.py, one core, final line exact rational interval.
 
 ## Upper end
 
@@ -101,19 +98,13 @@ K + T (L - <L>), which leaves -K/T + <L> in place of -K/T + L. Then
 by the condition and the Gibbs variational principle. g is concave (Lieb 1973) and homogeneous of degree one, so g(rho_B) is at
 most its linear approximation at exp(L), which is tr(Y rho_B) <= lambda_max(Y).
 
-**What is stored.** T, the X_j, and a rough start for <L>, as integers (`DATA_X`, `DATA_L`). They come from a longer optimisation
-and are not trusted. `shield` improves L by the fixed-point iteration L <- ln tr_c exp(-K/T + <L>); it is not trusted either. `certify` evaluates the bound.
+**What is stored.** The X_j coefficients are the archived finer weights in embedded NPZ bytes (same T=77294/2^20, beta=1, same overlap classes; full coefficient counts 30954,25886,29624,8524). Initial L remains the original stored integer DATA_L proposal. Any finite symmetric X and L are admissible; all search convergence is untrusted.
 
-**Rounding.** Operators are kept in an orthonormal basis of spin-coupling paths, adapted to the symmetries of C; its dimensions are checked against the
-characters.
+**Corrected numerical certificate.**
+Exact D3 symmetry relations, representation multiplicity dimensions from characters of spin weight spaces and orthogonal projector rank verified. Numerical basis Y projected by exact P has Z=PY. Bound d1=||Y-Z||_F from projector residual and conservative path arithmetic. Orthogonality gives Y^TY-Z^TZ=(Y-Z)^T(Y-Z), hence eta=||Z^TZ-I||_F bounded by checked Gram residual plus d1². Exact nearest projected isometry U satisfies ||Z-U||_F<=eta (|sigma-1|<=|sigma²-1|); eta<.001. E partner is (R+I/2)2/sqrt(3) (isometric within E+, global norm sqrt3<=1.8), so its error is bounded by 1.8d1+eta plus path arithmetic. Different exact irrep blocks/partners orthogonal. Corrected lift averages g exact Schur partners, accounts for basis deviation and product/accumulation error explicitly. Separate additive exponent error terms summed, max only across orthogonal spin blocks. Add 1e-5 exponent safety reserve, and verify eigvectors by actual polar and spectral residuals. A delta perturbation of the exponent bounds *scalar* trace-exp ratios by exp(delta) for each s via spectral monotonicity under shifts, never matrix-exponential operator monotonicity.
 
-* *Before the exponential.* Errors in K, in the basis, in the lifts of X_j and L and in the eigendecomposition of the exponent change the exponent by at
-  most delta in norm. As tr exp is monotone, that costs a factor exp(delta), here 7e-8.
-* *After it.* The error of M is at most eps in norm (2e-10). The map from M to Y is positive and takes the identity to exp(-L), so adding eps exp(-l_i) to the
-  diagonal of Y covers it.
-* *Computed eigenvectors* V are never assumed orthogonal: |V^T V - 1| is measured, and V is replaced by the nearest orthogonal matrix.
-* *Largest eigenvalue.* `largest` proves t >= lambda_max(Y) by a floating-point Cholesky decomposition of t - Y that runs to completion, with Rump's a-priori
-  bound (BIT 46, 2006, 433).
+For the shifted exponent, exact orthogonal rep-stack factors have norm<=1+2e-10 after computed bounded weights; sum Frobenius differences in quadrature, then bound product deviation by 2.01r+r². Omitted eigenvalues m<top−36 bounded by 1e-15. Exact spin multiplicity ratio partial trace opnorm2, separate weighted block product and addition errors. Exact exponential elementary-function envelope: |a|<=128, reduce a/512, degree16 Taylor at |z|<=1/4 and nine squarings; tail<2.11e-25, relative arithmetic error<6.2e-12 plus argument rounding, reserve 5e-11. True retained exp eigenweights <=(1+2e-10) computed squared weights; this common Loewner factor stays outside positive partial trace and log Fréchet derivative, and +2e-10 on final log >=log(1+2e-10). No artificially enlarged additive exp error. Log derivative positive via integral of (exp L+tI)^−1 M (exp L+tI)^−1; additive eps M error induces diagonal correction eps exp(−L). Compute Hadamard kernel with sinhc(d) positive recurrence through k=128, d<=64, tail<1e-45 and relative reserve1e-12. Further explicit Frobenius safety margin.
+Largest eigenvalue via direct residual tI−Y−FF^T: F is arbitrary finite numerical factor, FF^T PSD, so lambda_max(Y)<=t+||residual||. Product gamma dot bound and diagonal/subtraction rounding included; no assumed reliable Cholesky result. Final scalar log by correctly-rounded Decimal precision80 and exact rational outward floor. Frobenius guards 1+1e-7 and absolute subnormal allowance 1e-140, ordinary IEEE nearest arithmetic/sqrt and sums/products only. Proposal stages untrusted. Independent skeptical reviewer checked corrected D3 basis and lower proof arithmetic. The source upper proof above is left intact.
 
 **Checks with other code.** On 10 sites with random X_j and L, a separate program without spin-coupling paths (plain 1024 x 1024 matrices) gives the same bounds to 4e-8. For product
 states with random periodic patterns of spins, K averaged over all lattice symmetries gives the exact energy per site to 1e-16. This tests the site maps and the stored
@@ -123,3 +114,6 @@ numbers as `run.py` uses them. All code, also for the searches, is at https://gi
 
 IEEE double precision, rounding to nearest, and matrix products formed from ordinary sums of products in any order (not
 Strassen), as in NumPy's OpenBLAS.
+
+## Cold replay and exact comparison
+Python -I run.py, one assigned CPU, strict 2GiB virtual-memory cap and 590-second wall timeout, finished in 463.8s, peak reported RSS 1.58GB. Printed exact interval [-1421133/2500000,-1093719/2000000] = [-0.5684532,-0.5468595]. The declared interval is conservatively outward with the prior upper −0.5468 retained. The upper optimizer reached D400 with five sweeps; the original upper contraction/finite-block proof gave arithmetic allowance 5.9e−6 and finite-block allowance 8.3e−6 per site. This is a cold independent rerun of the same self-contained three files; if a different machine has slower CPU, its adaptive upper proposal may have fewer sweeps and must itself pass exact claim comparison.
