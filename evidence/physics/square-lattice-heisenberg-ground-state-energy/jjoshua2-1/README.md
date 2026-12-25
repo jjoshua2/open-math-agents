@@ -85,6 +85,9 @@ The program's functions were compared with state vectors: the strings F with bru
 (difference 1e-15), also with a further strip beyond either (22 spins, difference 8e-17), the bonds inside with three strips (3e-16). With 24-bit arithmetic in place of 53 bits the strings moved by at
 most 2.4e-6, far inside the bound for 24 bits. With a smaller state (64 bond states) the whole program gave the same energy, -0.668165166, with OpenBLAS kernels for three processor types.
 
+A separate program, written from this text alone and sharing only the numbers of the strip tensors, couplings and gates, computes all 48 bonds of a cell of two strips and two columns one by one, X strip and Y strip separately,
+in complex arithmetic. With the couplings and gates of the entry and random strips of four bond states it agrees with `run.py` to 13 digits: -0.082245954997 per site for the first random strip, -0.308949847503 for the second.
+
 ## Assumptions
 
 IEEE double precision, rounding to nearest, and matrix products formed from ordinary sums of products in any order (not Strassen), as in NumPy's OpenBLAS. mpmath's cosines and sines at 40 digits are right to 20.
